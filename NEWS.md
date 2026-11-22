@@ -1,6 +1,7 @@
 fslretho2 2.1.0
 ---------------------------------------------------------------------
 
+* The linked metadata keeps the date column of the metadata next to datetime, so flies loaded on different days can be compared to explore batch effects (link_ethoscope_keep_date).
 * New automatically generated fields allow to filter time by hours.
 * Behavioral traces use now hours as unit in the x axis.
 * New rhythm analysis implemented in the period analysis tab. Periodograms and spectrograms can now be generated with the application.

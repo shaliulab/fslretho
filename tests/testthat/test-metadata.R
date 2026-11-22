@@ -104,3 +104,12 @@ test_that("a machine name written with another number of digits is suggested", {
   m <- data.table::data.table(machine_name = "E_29", date = "2016-01-25", region_id = "1", reference_hour = "7")
   expect_match(check_metadata(m, result_dir())[column == "machine_name", fix], "E_029")
 })
+
+test_that("the date column is kept after linking", {
+  m <- data.table::data.table(machine_name = "E_008", date = "2021-06-18", region_id = 1:2, reference_hour = 9)
+  linked <- suppressWarnings(link_ethoscope_keep_date(m, result_dir = result_dir()))
+  expect_true(all(c("date", "datetime") %in% names(linked)))
+  expect_equal(linked$date, c("2021-06-18", "2021-06-18"))
+  expect_false(".fsl_date" %in% names(linked))
+  expect_equal(names(m), c("machine_name", "date", "region_id", "reference_hour"))
+})

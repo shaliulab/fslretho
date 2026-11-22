@@ -80,6 +80,25 @@ remote_file_size <- function(url) {
   if (length(size) == 0) NA_real_ else as.numeric(trimws(size[length(size)]))
 }
 
+#' Link ethoscope metadata, keeping its date column
+#'
+#' scopr::link_ethoscope_metadata (and _remote) drop the date column of the metadata and add a datetime
+#' column instead. The date is kept so that flies loaded on different days can be compared (batch effects).
+#' @param metadata metadata with machine_name and date columns (e.g. from load_metadata)
+#' @param ... passed to link
+#' @param link the linking function: scopr::link_ethoscope_metadata or scopr::link_ethoscope_metadata_remote
+#' @return the linked metadata, with the date column of the metadata
+#' @export
+link_ethoscope_keep_date <- function(metadata, ..., link = scopr::link_ethoscope_metadata) {
+  if (!"date" %in% names(metadata)) return(link(metadata, ...))
+  metadata <- data.table::copy(data.table::as.data.table(metadata))
+  metadata[, .fsl_date := date]
+  linked <- link(metadata, ...)
+  linked[, date := .fsl_date]
+  linked[, .fsl_date := NULL]
+  linked[]
+}
+
 #' Link ethoscope metadata to a remote database, downloading the .db files that are needed
 #'
 #' The remote index (as for scopr::link_ethoscope_metadata_remote) is used to find the .db files.
@@ -119,7 +138,7 @@ link_remote_ethoscope <- function(metadata, remote_dir, index_file, result_dir, 
     }
   }
   list(
-    linked = scopr::link_ethoscope_metadata(metadata, result_dir = result_dir),
+    linked = link_ethoscope_keep_date(metadata, result_dir = result_dir),
     note = sprintf("%d .db file(s) needed: %d downloaded from %s, %d already up to date",
                    length(relative), downloaded, remote_dir, length(relative) - downloaded)
   )
@@ -298,7 +317,7 @@ link_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_
       linked <- r$linked
       note <- r$note
     } else {
-      linked <- suppressWarnings(scopr::link_ethoscope_metadata(typed, result_dir = result_dir))
+      linked <- suppressWarnings(link_ethoscope_keep_date(typed, result_dir = result_dir))
     }
   }
   flies <- if (!is.null(linked) && nrow(linked) > 0) linked_flies(linked, monitor, progress_file) else no_flies()

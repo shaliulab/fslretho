@@ -55,7 +55,7 @@ reproducibility_script <- function(dataset_name, params) {
       sprintf("dt <- damr::load_dam(metadata, FUN = sleepr::sleep_dam_annotation, min_time_immobile = %s)", fmt(scoring$min_time_immobile))
     ) else c(
     sprintf(
-      "metadata <- scopr::link_ethoscope_metadata(fslretho::load_metadata(metadata_path)[rows], result_dir = %s)",
+      "metadata <- fslretho::link_ethoscope_keep_date(fslretho::load_metadata(metadata_path)[rows], result_dir = %s)",
       fmt(params$result_dir)
     ),
     select_flies(params$ids),
