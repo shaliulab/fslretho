@@ -7,6 +7,7 @@ DOWNLOADS <- c(
   `bouts` = "Sleep bouts (as plotted)",
   `sleep-summary` = "Sleep summary",
   `bouts-summary` = "Sleep bouts summary",
+  `sleep-latency` = "Sleep latency",
   `periodogram` = "Periodogram",
   `spectrogram` = "Spectrogram"
 )
@@ -85,6 +86,7 @@ export_table <- function(name, data, y = NULL, fun = "mean") {
     `sleep-scored` = keep(c("id", "t", "asleep")),
     `raw-data` = keep(c("id", "t", "x", "y"), c("id", "t", "x_position", "y_position")),
     `sleep-summary` = , `bouts-summary` = keep(c("id", "value"), c("id", column_name(attr(data, "value_label") %||% "value"))),
+    `sleep-latency` = keep(c("id", "value", "nights"), c("id", column_name(attr(data, "value_label") %||% "value"), "nights")),
     `periodogram` = {
       d[, period_h := period / 3600]
       keep(c("id", "period_h", "power"))

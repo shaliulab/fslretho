@@ -13,7 +13,8 @@ help_workflow <- function() {
     tags$ol(
       tags$li(tags$b("Load"), ": upload a metadata file (one row per fly) and press ", tags$b("Link"),
               ": the app checks it, finds the recording of every fly and lists the flies. Untick the ones you don't want and press ",
-              tags$b("Load selected flies"), " to load them and score sleep."),
+              tags$b("Load selected flies"), " to load them and score sleep (or press ", tags$b("Link & load"),
+              " to link and load every fly in one click)."),
       tags$li(tags$b("Scoring parameters"), " (top bar): decide when a fly counts as moving and when as asleep. Changing them re-scores the loaded data."),
       tags$li(tags$b("Sleep / Bout binning"), " (top bar): choose the bin length and how each bin is summarised."),
       tags$li(tags$b("Sleep analysis / Bout analysis"), ": plot the binned data (top) and one value per fly (bottom)."),
@@ -191,6 +192,14 @@ help_binning <- function() {
       "(with its filters). Flies are sorted by date, machine and ROI; hover a bar to see which fly it is. For sleep, the value ",
       "is minutes of sleep: over the whole period shown, per day, or in the light (ZT 0-12) or dark (ZT 12-24) phase per day. ",
       "For bouts it is the mean bout duration, and for other variables (P(Wake), activity...) their average over the period."
+    ),
+    tags$h4("Sleep latency"),
+    tags$p(
+      "The Sleep latency box (Sleep analysis tab) shows, for every fly, the minutes from lights off (ZT12) to the start of the ",
+      "first sleep bout of the night, averaged over all the nights recorded (ZT12, ZT36...). A bout already running at lights off ",
+      "does not count, and nights without a bout starting between ZT12 and ZT24 are skipped (", tags$code("nights"),
+      " in the download gives the number of nights averaged). Unfold ", tags$b("Latency"), " to use the latency to the longest ",
+      "sleep bout of the night instead. Only the flies and days shown in the sleep plot (with its filters) are used."
     )
   )
 }

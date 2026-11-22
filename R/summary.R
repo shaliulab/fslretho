@@ -20,7 +20,9 @@ sorted_flies <- function(meta) {
   machine <- if ("machine_name" %in% names(meta)) as.character(meta$machine_name)
              else if ("file_info" %in% names(meta)) basename(as.character(unlist(meta$file_info))) else ""
   region <- if ("region_id" %in% names(meta)) as.integer(meta$region_id) else 0L
-  as.character(meta$id[order(date, machine, region)])
+  # a missing column is one value for every fly
+  n <- nrow(meta)
+  as.character(meta$id[order(rep_len(date, n), rep_len(machine, n), rep_len(region, n))])
 }
 
 #' Label of the value plotted, e.g. "Sleep per day (min)"
@@ -169,15 +171,7 @@ flySummaryServer <- function(id, plot_rv, meta_rv, vars, plot_y = reactive(NULL)
         s <- req(group_values())
         x <- req(input$group)
         req(x %in% names(s))
-        s <- s[!is.na(value)]
-        s[, group__ := factor(as.character(get(x)))]
-        ggplot2::ggplot(s, ggplot2::aes(x = group__, y = value)) +
-          ggplot2::geom_boxplot(outlier.shape = NA, width = 0.5, fill = NA) +
-          # narrow and scaled by width: with few flies per group, the default spread puts points off their group
-          ggforce::geom_sina(ggplot2::aes(colour = group__), size = 2.5, alpha = 0.8, show.legend = FALSE,
-                             maxwidth = 0.4, scale = "width", seed = 1) +
-          ggplot2::labs(x = x, y = summary_label(group_var(), input$period)) +
-          ggprism::theme_prism(base_size = 16)
+        group_boxplot(s, x, summary_label(group_var(), input$period))
       })
 
       output$tooltip <- renderUI({

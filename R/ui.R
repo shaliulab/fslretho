@@ -92,7 +92,7 @@ get_body <- function() {
       tab("snapshot", snapshotViewerUI("snapshotViewer")),
       tab("raw", rawPlotsUI("rawPlots")),
       tab("premade", premadePlotsUI("premadePlots")),
-      tab("sleep", esquisseModuleUI("sleepPlot"), flySummaryUI("sleepSummary")),
+      tab("sleep", esquisseModuleUI("sleepPlot"), flySummaryUI("sleepSummary"), sleepLatencyUI("sleepLatency")),
       tab("bout", esquisseModuleUI("boutPlot"), flySummaryUI("boutSummary")),
       tab("period", periodAnalysisUI("periodAnalysis")),
       tab("metadata", viewMetadataUI("viewMetadata")),

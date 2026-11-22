@@ -463,8 +463,14 @@ loadDataUI <- function(id) {
         textInput(ns("result_dir"), label = "Ethoscope result folder (on this computer)", value = ""),
         textInput(ns("result_dir_dam"), label = "DAM result folder", value = ""),
         uiOutput(ns("batches_ui")),
-        actionButton(ns("link"), label = "Link", icon = icon("link"), class = "btn-primary"),
-        helpText("Link finds the recording of every fly (and downloads it, if Remote) and lists the flies below.")
+        div(
+          class = "fsl-link-buttons",
+          actionButton(ns("link"), label = "Link", icon = icon("link"), class = "btn-primary"),
+          actionButton(ns("link_load"), label = "Link & load", icon = icon("play"), class = "btn-primary",
+                       title = "Link the metadata, then load every fly that can be loaded")
+        ),
+        helpText("Link finds the recording of every fly (and downloads it, if Remote) and lists the flies below. ",
+                 "Link & load also loads all of them in one go.")
       )
     ),
     column(
@@ -481,7 +487,7 @@ loadDataUI <- function(id) {
           tags$li("Press Link. The metadata is checked and the flies are listed below, with the data available for each. ",
                   "Flies that cannot be loaded say why."),
           tags$li("Untick the flies you don't want, adjust the scoring parameters in the top bar if needed, ",
-                  "and press Load selected flies.")
+                  "and press Load selected flies. Or press Link & load to link and load all of them in one click.")
         ),
         tags$p("See the", actionLink(ns("go_help"), "Help"), "tab for details on every column and parameter.")
       )
@@ -710,6 +716,7 @@ loadDataServer <- function(id, reload, params, parent_session) {
       })
 
       observeEvent(input$link, run_link())
+      observeEvent(input$link_load, run_link(then_load = TRUE))
       observeEvent(input$load, run_load())
       # reload: link again (downloading recordings that changed) and load the same selection
       observeEvent(reload(), ignoreInit = TRUE, {

@@ -1,0 +1,168 @@
+#' Sleep latency: how long after lights off (ZT12) each fly takes to fall asleep
+
+#' Kinds of latency offered
+#' @noRd
+LATENCY_KINDS <- c(
+  "To the first sleep bout (standard)" = "first",
+  "To the longest sleep bout" = "longest"
+)
+
+#' Y axis label of a latency
+#' @noRd
+latency_label <- function(kind) {
+  if (identical(kind, "longest")) "Latency to the longest sleep bout (min)" else "Sleep latency (min)"
+}
+
+#' Sleep bouts of every fly: runs of consecutive windows asleep
+#'
+#' A gap in the data (e.g. windows removed by Curate) ends a bout.
+#' @param data scored data (one row per window), with id, t (seconds since ZT0) and asleep
+#' @return list with bouts (id, start, duration in seconds) and range (id, first, last, window:
+#' the first and last window recorded and the window length)
+#' @noRd
+sleep_bouts <- function(data) {
+  d <- data.table::as.data.table(data)[, .(id = as.character(id), t, asleep = as.logical(asleep))]
+  # the SD can be scored separately (interval): one row per fly and window
+  d <- unique(d[!is.na(asleep)], by = c("id", "t"))
+  data.table::setorderv(d, c("id", "t"))
+  d[, window := if (.N > 1) stats::median(diff(t)) else 60, by = id]
+  range <- d[, .(first = min(t), last = max(t), window = window[1]), by = id]
+  d[, run := cumsum(c(TRUE, asleep[-1] != asleep[-.N] | diff(t) > 1.5 * window[-1])), by = id]
+  bouts <- d[asleep == TRUE, .(start = t[1], duration = t[.N] - t[1] + window[1]), by = .(id, run)]
+  list(bouts = bouts[, run := NULL], range = range)
+}
+
+#' Sleep latency of every fly, averaged over the ZT12 transitions in its data
+#'
+#' For every lights off (ZT12, ZT36, ...) recorded for a fly, the time from lights off to the start of
+#' the first sleep bout (kind = "first") or of the longest sleep bout (kind = "longest") that starts
+#' in that night (ZT12-24). A bout already running at lights off does not count. Nights without
+#' a bout starting in them are skipped.
+#' @param data scored data (one row per window), with id, t (seconds since ZT0) and asleep
+#' @param meta metadata of the flies, added to the result
+#' @param kind one of LATENCY_KINDS
+#' @param shown optional data.table with id and t (start of each bin), e.g. the data of the sleep plot,
+#' with its filters: only its flies, and the nights overlapping its bins, are used
+#' @param bin length of the bins of `shown`, in seconds
+#' @return data.table with the metadata, value (latency in minutes) and nights (number of nights averaged);
+#' NULL if no fly has a latency
+#' @noRd
+sleep_latency <- function(data, meta, kind = "first", shown = NULL, bin = 0) {
+  b <- sleep_bouts(data)
+  r <- b$range
+  r <- r[last >= first]
+  # every lights off between the first and the last window of each fly
+  # (lights off counts as recorded if the first window is at most one window after it)
+  nights <- r[, {
+    lo <- ceiling((first - window - 43200) / 86400)
+    hi <- floor((last - 43200) / 86400)
+    .(zt12 = if (lo <= hi) 43200 + 86400 * seq(lo, hi) else numeric(0))
+  }, by = id]
+  if (!is.null(shown)) {
+    shown <- data.table::as.data.table(shown)[, .(id = as.character(id), t)]
+    nights <- nights[id %in% shown$id]
+    nights <- nights[, .(keep = any(shown$t[shown$id == id] >= zt12 - bin & shown$t[shown$id == id] < zt12 + 43200)),
+                     by = .(id, zt12)][keep == TRUE, .(id, zt12)]
+  }
+  if (nrow(nights) == 0 || nrow(b$bouts) == 0) return(NULL)
+
+  in_night <- b$bouts[nights, on = "id", allow.cartesian = TRUE, nomatch = NULL]
+  in_night <- in_night[start >= zt12 & start < zt12 + 43200]
+  if (nrow(in_night) == 0) return(NULL)
+  per_night <- in_night[, .(latency = if (identical(kind, "longest")) start[which.max(duration)] - zt12 else min(start) - zt12),
+                        by = .(id, zt12)]
+  out <- per_night[, .(value = mean(latency) / 60, nights = .N), by = id]
+
+  meta <- data.table::as.data.table(meta)
+  meta <- meta[, !sapply(meta, is.list), with = FALSE]
+  meta[, id := as.character(id)]
+  out <- meta[out, on = "id"]
+  out[, id := factor(id, levels = intersect(sorted_flies(meta), id))]
+  out[order(id)]
+}
+
+#' Box plot of one value per fly, by group
+#' @param s data.table with value and the column `x`
+#' @param x column of s on the X axis; NULL puts all the flies in one box
+#' @param ylab label of the Y axis
+#' @noRd
+group_boxplot <- function(s, x, ylab) {
+  s <- data.table::copy(s)[!is.na(value)]
+  s[, group__ := if (is.null(x)) factor(sprintf("All flies (%d)", .N)) else factor(as.character(get(x)))]
+  ggplot2::ggplot(s, ggplot2::aes(x = group__, y = value)) +
+    ggplot2::geom_boxplot(outlier.shape = NA, width = 0.5, fill = NA) +
+    # narrow and scaled by width: with few flies per group, the default spread puts points off their group
+    ggforce::geom_sina(ggplot2::aes(colour = group__), size = 2.5, alpha = 0.8, show.legend = FALSE,
+                       maxwidth = 0.4, scale = "width", seed = 1) +
+    ggplot2::labs(x = if (is.null(x)) NULL else x, y = ylab) +
+    ggprism::theme_prism(base_size = 16)
+}
+
+sleepLatencyUI <- function(id) {
+  ns <- NS(id)
+  shinydashboard::box(
+    width = NULL, title = "Sleep latency",
+    fluidRow(
+      column(4, uiOutput(ns("group_ui"))),
+      column(
+        5,
+        tags$details(
+          class = "fsl-foldable",
+          tags$summary("Latency"),
+          radioButtons(ns("kind"), NULL, choices = LATENCY_KINDS, selected = "first")
+        )
+      )
+    ),
+    plotOutput(ns("plot"), height = "450px"),
+    helpText(
+      "One point per fly: the time from lights off (ZT12) to the start of the first (or the longest) sleep bout of the night, ",
+      "averaged over the nights recorded. A bout already running at lights off does not count; nights without sleep are skipped. ",
+      "Uses the flies and days shown in the plot above (with its filters)."
+    )
+  )
+}
+
+#' @param plot_rv dataset shown in the sleep plot (filtered binned data): its flies and days are used
+#' @param scored_rv the loaded dataset (scored, one row per window), for the bouts and the metadata
+#' @return dataset with the latency of every fly
+#' @noRd
+sleepLatencyServer <- function(id, plot_rv, scored_rv) {
+  moduleServer(
+    id,
+    function(input, output, session) {
+
+      output_rv <- dataset_rv()
+
+      output$group_ui <- renderUI({
+        meta <- behavr::meta(req(scored_rv$data))
+        choices <- setdiff(names(meta)[!sapply(meta, is.list)], c("id", "file_info"))
+        selectInput(session$ns("group"), "X axis", choices = c("(none: all flies)" = "", choices),
+                    selected = intersect(c("genotype", "condition", "treatment", "sex"), choices)[1], width = "100%")
+      })
+
+      latency <- reactive({
+        req(scored_rv$data, plot_rv$data, input$kind)
+        shown <- plot_rv$data
+        bin <- stats::median(diff(sort(unique(shown$t))))
+        if (!is.finite(bin) || bin <= 0) bin <- 0
+        safely(context = "computing the sleep latency",
+               sleep_latency(scored_rv$data, behavr::meta(scored_rv$data), input$kind, shown, bin))
+      })
+
+      observeEvent(latency(), {
+        s <- data.table::copy(latency())
+        data.table::setattr(s, "value_label", latency_label(input$kind))
+        set_dataset(output_rv, s, plot_rv$name)
+      })
+
+      output$plot <- renderPlot({
+        s <- latency()
+        validate(need(!is.null(s) && nrow(s) > 0, "No sleep latency: the data shown has no lights off (ZT12) followed by sleep."))
+        x <- if (isTruthy(input$group) && input$group %in% names(s)) input$group else NULL
+        group_boxplot(s, x, latency_label(input$kind))
+      })
+
+      output_rv
+    }
+  )
+}

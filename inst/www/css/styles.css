@@ -282,3 +282,20 @@
   position: relative;
   z-index: 1;
 }
+
+/* foldable menu (e.g. the kind of latency in the Sleep latency box) */
+.fsl-foldable {
+  margin-top: 25px;
+}
+.fsl-foldable > summary {
+  cursor: pointer;
+  font-weight: bold;
+}
+.fsl-foldable .shiny-input-container {
+  margin: 5px 0 0 15px;
+}
+
+/* Link and Link & load side by side */
+.fsl-link-buttons .btn {
+  margin: 0 6px 6px 0;
+}
