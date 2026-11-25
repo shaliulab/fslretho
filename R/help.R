@@ -283,9 +283,27 @@ help_other <- function() {
     tags$h4("Sessions"),
     tags$p(
       "The Sessions menu (top bar) saves the loaded dataset on the server under the name you type, and opens ",
-      "a saved one, which is much faster than loading from the database again. Sessions are visible to every user. ",
+      "a saved one, which is much faster than loading from the database again. Shared sessions are visible to every user; ",
+      "signed-in users can also save sessions only for themselves (they can delete those). ",
       "The reload button (top right) links the current metadata again (downloading the recordings that changed, ",
       "e.g. one that is still running) and loads the same selection of flies."
+    ),
+    tags$h4("Accounts"),
+    tags$p(
+      "An account is optional: everything works without one. From the Account menu (top bar) anybody can create an account ",
+      "with a username and a password; signed in, you can keep sessions and metadata library selections of your own. ",
+      "The browser stays signed in for 60 days, or until you sign out. The connection to FSLRetho is not encrypted, ",
+      "so use a password you don't use anywhere else. Ask the administrator of the server to remove an account or reset a password."
+    ),
+    tags$h4("Metadata library"),
+    tags$p(
+      "Users given access by the administrator see a My metadata library box in the Load tab, with the metadata sheets kept ",
+      "on the server (one .csv per sheet). The sheets ticked are combined into one table of flies: rows without an ethoscope ",
+      "recording are left out, and so are copies of a fly found in another sheet. Filter by any column (e.g. genotype, sex) and by ",
+      "the date the recordings started, then Link & load these flies. A column that is not in every sheet gets NONE for ",
+      "the flies of the other sheets. Save selection keeps the sheets and filters to use them again; a session saved from ",
+      "a selection keeps it too, so opening the session brings the selection back, and Link & load includes the flies added ",
+      "to the sheets since."
     ),
     tags$h4("Other tabs"),
     tags$p(tags$b("Revise metadata"), " shows the metadata of the loaded flies. ",
@@ -302,6 +320,6 @@ helpPageUI <- function(id) {
     tabPanel("Binning and bouts", help_binning()),
     tabPanel("Plots and raw data", help_plots()),
     tabPanel("Period analysis", help_period()),
-    tabPanel("Downloads and sessions", help_other())
+    tabPanel("Downloads, sessions and accounts", help_other())
   )
 }

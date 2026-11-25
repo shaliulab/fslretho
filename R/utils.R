@@ -6,16 +6,18 @@
 #' * data: a behavr table (or data.table)
 #' * name: the name of the dataset (the metadata file it comes from)
 #' * time: when it was last updated. Downstream modules listen to changes in time.
+#' * query: the metadata library selection the flies come from (see library.R), NULL otherwise
 #' @noRd
 dataset_rv <- function() {
-  shiny::reactiveValues(data = NULL, name = NULL, time = NULL)
+  shiny::reactiveValues(data = NULL, name = NULL, time = NULL, query = NULL)
 }
 
 #' Copy the slots of a dataset into another dataset container
 #' @noRd
-set_dataset <- function(rv, data, name) {
+set_dataset <- function(rv, data, name, query = NULL) {
   rv$data <- data
   rv$name <- name
+  rv$query <- query
   rv$time <- Sys.time()
   invisible(rv)
 }

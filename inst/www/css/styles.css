@@ -299,3 +299,26 @@
 .fsl-link-buttons .btn {
   margin: 0 6px 6px 0;
 }
+
+/* Account menu and the name of the user signed in */
+.fsl-account-links {
+  margin-top: 8px;
+  text-align: center;
+}
+.fsl-account {
+  width: 260px;
+}
+li.fsl-account-name {
+  padding: 15px 8px 0 8px;
+  color: #777;
+}
+
+/* Metadata library: the flies selected */
+.fsl-library-preview {
+  max-height: 400px;
+  overflow: auto;
+  margin-top: 10px;
+}
+.fsl-library-count {
+  margin-top: 10px;
+}

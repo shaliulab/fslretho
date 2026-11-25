@@ -7,11 +7,15 @@ server <- function(input, output, session) {
   track_usage()
   welcomePageServer("welcome", session)
 
+  # the user signed in (NULL if nobody is: the app works without an account)
+  user <- accountServer("account")
+  output$account_name <- renderUI(if (!is.null(user())) tags$span(icon("user"), user()))
+
   ## Load ----
   scoring <- scoringParamsServer("scoring")
-  load <- loadDataServer("loadData", reload = reactive(input$reload), params = scoring, parent_session = session)
+  load <- loadDataServer("loadData", reload = reactive(input$reload), params = scoring, parent_session = session, user = user)
   # the last dataset loaded, either from the database or from a saved session
-  loaded_data <- sessionsServer("sessions", load$dataset)
+  loaded_data <- sessionsServer("sessions", load$dataset, user = user, restore_selection = load$restore_selection)
 
   output$dataset_name <- renderText(if (is.null(loaded_data$name)) "No data loaded" else loaded_data$name)
   viewMetadataServer("viewMetadata", loaded_data)

@@ -9,8 +9,10 @@ check_installation <- function() {
   folders <- c(
     cache = conf$scopr$folders$cache$path,
     sessions = conf$folders$sessions$path,
-    logs = conf$folders$logs$path
+    logs = conf$folders$logs$path,
+    users = conf$folders$users$path
   )
+  dir.create(conf$folders$users$path, recursive = TRUE, showWarnings = FALSE)
   for (name in names(folders)) {
     if (file.access(folders[[name]], mode = 2) != 0) {
       stop(sprintf("The %s folder %s is not writable. Please make sure it exists and is writable", name, folders[[name]]))

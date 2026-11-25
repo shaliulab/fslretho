@@ -1,3 +1,10 @@
+fslretho 3.1.0
+---------------------------------------------------------------------
+
+* Optional user accounts (Account menu): anybody can create one; the app still works without signing in. Passwords are stored as salted bcrypt hashes, and a browser stays signed in for 60 days.
+* Signed-in users can save sessions only for themselves, besides the shared ones, and delete them.
+* Metadata library (Load tab): the users listed in the configuration (metadata_library) select flies from the metadata sheets kept on the server, combined into one table and filtered by any column and by date; selections can be saved, and sessions remember the selection they were loaded from.
+
 fslretho2 2.1.0
 ---------------------------------------------------------------------
 

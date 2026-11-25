@@ -1,6 +1,6 @@
 Package: fslretho
 Title: fslretho: a Shiny GUI to the Rethomics suite
-Version: 3.0.0
+Version: 3.1.0
 Authors@R: 
     person(given = "Antonio",
            family = "Ortega",
@@ -25,6 +25,8 @@ Imports:
     shinybusy,
     R6,
     rjson,
+    jsonlite,
+    openssl,
     RSQLite,
     stats,
     tools,

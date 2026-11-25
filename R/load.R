@@ -473,6 +473,7 @@ loadDataUI <- function(id) {
           ns("metadata"), label = "Metadata (.csv)", multiple = TRUE,
           accept = c("text/csv", "text/comma-separated-values,text/plain", ".csv")
         ),
+        uiOutput(ns("source_info")),
         radioButtons(ns("source"), label = "Ethoscope data", inline = TRUE,
                      choices = c("On this computer" = "local", "Remote (download what is needed)" = "remote")),
         conditionalPanel(
@@ -500,7 +501,9 @@ loadDataUI <- function(id) {
           tags$li("Upload a metadata .csv with one row per fly. For ethoscopes, it needs the columns",
                   tags$code("machine_name"), ",", tags$code("date"), ",", tags$code("region_id"), "and",
                   tags$code("reference_hour"), "; for DAM monitors,", tags$code("file"), ",",
-                  tags$code("start_datetime"), ",", tags$code("stop_datetime"), "and", tags$code("region_id"), "."),
+                  tags$code("start_datetime"), ",", tags$code("stop_datetime"), "and", tags$code("region_id"), ".",
+                  "Users with access to the metadata library (sign in from the Account menu) can instead select flies",
+                  "from the metadata sheets kept on the server, in the My metadata library box below."),
           tags$li("If the metadata has several batches of flies (recordings started on different dates), ",
                   "untick the batches you don't want to link."),
           tags$li("Press Link. The metadata is checked and the flies are listed below, with the data available for each. ",
@@ -511,6 +514,7 @@ loadDataUI <- function(id) {
         tags$p("See the", actionLink(ns("go_help"), "Help"), "tab for details on every column and parameter.")
       )
     ),
+    column(width = 12, libraryUI(ns("library"))),
     column(width = 12, uiOutput(ns("report"))),
     column(width = 12, uiOutput(ns("flies_ui")))
   )
@@ -518,10 +522,12 @@ loadDataUI <- function(id) {
 
 #' @param reload reactive, the reload button in the header
 #' @param params reactive list of scoring parameters
-#' @return list with dataset (reactiveValues with data, name, time), result_dir, result_dir_dam and
+#' @param user reactive, the username (NULL if not signed in), for the metadata library
+#' @return list with dataset (reactiveValues with data, name, time, query), result_dir, result_dir_dam,
 #' selected_ids (the ids of the flies loaded, if only some of the flies were selected; NULL otherwise)
+#' and restore_selection (function(query) showing a selection in the metadata library)
 #' @noRd
-loadDataServer <- function(id, reload, params, parent_session) {
+loadDataServer <- function(id, reload, params, parent_session, user = reactive(NULL)) {
   moduleServer(
     id,
     function(input, output, session) {
@@ -551,12 +557,46 @@ loadDataServer <- function(id, reload, params, parent_session) {
         loaded(NULL)
         problems(NULL)
       }
+      # The metadata to link: list(paths, name, query), from the file uploaded or the metadata library
+      # (query: the selection of the library, see library.R)
+      metadata_source <- reactiveVal(NULL)
+      library <- libraryServer("library", user)
+      observeEvent(input$metadata, {
+        metadata_source(list(paths = input$metadata$datapath, name = input$metadata$name[1], query = NULL))
+      })
+      observeEvent(library$chosen(), {
+        chosen <- library$chosen()
+        metadata_source(list(paths = chosen$path, name = chosen$name, query = chosen$query))
+        clear()
+        # every batch of the selection (its dates are chosen in the library)
+        selected_batches(names(batches()))
+        if (chosen$load) {
+          run_link(then_load = TRUE)
+        } else {
+          showNotification("The flies selected are the metadata now: press Link (or Link & load) above.", type = "message")
+        }
+      })
+      # signing out forgets a selection of the library
+      observeEvent(user(), ignoreInit = TRUE, ignoreNULL = FALSE, {
+        if (!is.null(metadata_source()$query) && !library$access()) {
+          metadata_source(NULL)
+          clear()
+        }
+      })
+      output$source_info <- renderUI({
+        s <- metadata_source()
+        if (is.null(s) || is.null(s$query)) return(NULL)
+        helpText(icon("table"), sprintf("Metadata: %d flies from my metadata library (%s).",
+                                       nrow(read_metadata(s$paths)), describe_selection(s$query)))
+      })
+
       # a new metadata (or data source) makes the list of flies out of date
+      # (a selection of the library clears it when chosen, above)
       observeEvent(list(input$metadata, input$source), ignoreInit = TRUE, clear())
 
       metadata_read <- reactive({
-        req(input$metadata)
-        tryCatch(read_metadata(input$metadata$datapath), error = function(e) NULL)
+        req(metadata_source())
+        tryCatch(read_metadata(metadata_source()$paths), error = function(e) NULL)
       })
       # Batches of flies: the dates in the metadata (see metadata_batches) in YYYY-MM-DD format, with the
       # number of rows of each, oldest first. NULL if the metadata cannot be read or has no such dates
@@ -638,7 +678,8 @@ loadDataServer <- function(id, reload, params, parent_session) {
         # evaluated now: then_load usually depends on loaded(), which is reset once linked
         force(keep_selection)
         force(then_load)
-        if (is.null(input$metadata)) {
+        src <- metadata_source()
+        if (is.null(src)) {
           showNotification("Upload a metadata file first.", type = "warning")
           return()
         }
@@ -649,12 +690,12 @@ loadDataServer <- function(id, reload, params, parent_session) {
         }
         if (!start()) return()
         unselected <- if (keep_selection) setdiff(usable_ids(linked()), selected()) else character(0)
-        name <- input$metadata$name[1]
+        name <- src$name
         problems(NULL)
         in_background(
           "link_dataset",
           list(
-            metadata_paths = input$metadata$datapath, source = input$source, remote_dir = input$remote_dir,
+            metadata_paths = src$paths, source = input$source, remote_dir = input$remote_dir,
             result_dir = input$result_dir, result_dir_dam = input$result_dir_dam, batches = to_link
           ),
           context = "linking the metadata", progress = TRUE,
@@ -670,6 +711,7 @@ loadDataServer <- function(id, reload, params, parent_session) {
               return()
             }
             res$name <- name
+            res$query <- src$query
             token(isolate(token()) + 1)
             selected(setdiff(usable_ids(res), unselected))
             linked(res)
@@ -721,7 +763,7 @@ loadDataServer <- function(id, reload, params, parent_session) {
             } else {
               showNotification(sprintf("Loaded %d flies", n), type = "message")
             }
-            set_dataset(output_rv, res$data, l$name)
+            set_dataset(output_rv, res$data, l$name, l$query)
             rescore_if_needed()
           }
         )
@@ -739,7 +781,7 @@ loadDataServer <- function(id, reload, params, parent_session) {
       observeEvent(input$load, run_load())
       # reload: link again (downloading recordings that changed) and load the same selection
       observeEvent(reload(), ignoreInit = TRUE, {
-        req(input$metadata)
+        req(metadata_source())
         run_link(keep_selection = TRUE, then_load = !is.null(loaded()))
       })
       # new scoring parameters: score the loaded flies again (once the current load is done, if busy)
@@ -796,6 +838,7 @@ loadDataServer <- function(id, reload, params, parent_session) {
       list(
         dataset = output_rv,
         result_dir = reactive(input$result_dir), result_dir_dam = reactive(input$result_dir_dam),
+        restore_selection = library$restore,
         selected_ids = reactive({
           l <- loaded()
           if (is.null(l) || is.null(linked())) return(NULL)

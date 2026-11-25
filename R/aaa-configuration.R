@@ -33,6 +33,9 @@ FSLRethoConfiguration <- R6::R6Class(classname = "FSLREthoConfiguration", public
     content$remote_results <- list(path = "", index_file = "index.txt")
     # async_workers: background R processes for long tasks, i.e. how many users can load data at the same time
     content <- append(content, list("debug" = FALSE, port = 3838, testing=FALSE, async_workers = 4))
+    # metadata sheets kept on the server (.csv files), that the users listed (usernames, or "*" for every
+    # signed-in user) can select flies from (see library.R). Empty path: no library
+    content$metadata_library <- list(path = "", users = character(0))
     content$binaries <- list('python' = system("which python3", intern = TRUE))
     content$dependencies <- list("ethoscope_imager" = "/opt/ethoscope-imager/imager.py")
 
@@ -45,6 +48,10 @@ FSLRethoConfiguration <- R6::R6Class(classname = "FSLREthoConfiguration", public
       "logs" = list(
         "path" = "/fslretho_data/logs",
         "description" = "A path to a folder containing log files tracking the application's usage"
+      ),
+      "users" = list(
+        "path" = "/fslretho_data/users",
+        "description" = "A path to a writable folder with one folder per user account (password hash, own sessions and saved selections)"
       ),
       "snapshots" = list(
         "path" = "/ethoscope_data/cache/snapshots",

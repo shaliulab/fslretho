@@ -1,12 +1,47 @@
-#' Save and reload whole datasets (sessions) as .rds files in the sessions folder
+#' Save and reload whole datasets (sessions) as .rds files
 #'
-#' Sessions are shared by all users of the server.
+#' Shared sessions are in the sessions folder and every user sees them. Users signed in can also keep
+#' sessions of their own, in <users folder>/<username>/sessions, that only they see.
+#' A session loaded from the metadata library also keeps its selection (see library.R), so it can be
+#' loaded again with the flies added to the sheets since.
 #' @noRd
 sessions_folder <- function() fslretho_conf()$folders$sessions$path
 
-list_sessions <- function() {
-  sessions <- sub("\\.rds$", "", list.files(sessions_folder(), pattern = "\\.rds$"))
+#' Folder of the sessions of a kind: "shared", or "mine" (those of the user)
+#' @noRd
+sessions_dir <- function(where, user = NULL) {
+  if (identical(where, "mine")) {
+    if (is.null(user)) stop("sign in to use your own sessions", call. = FALSE)
+    return(user_folder(user, "sessions"))
+  }
+  sessions_folder()
+}
+
+list_sessions <- function(dir = sessions_folder()) {
+  sessions <- sub("\\.rds$", "", list.files(dir, pattern = "\\.rds$"))
   sessions[order(sessions, decreasing = TRUE)]
+}
+
+#' Choices of the session list: the sessions of the user (if signed in), then the shared ones.
+#' Values are "<where>/<name>"
+#' @noRd
+session_choices <- function(user = NULL) {
+  group <- function(where, names) stats::setNames(as.character(sprintf("%s/%s", where, names)), names)
+  choices <- list(Shared = group("shared", list_sessions(sessions_folder())))
+  if (!is.null(user)) {
+    choices <- c(list(`My sessions` = group("mine", list_sessions(sessions_dir("mine", user)))), choices)
+  }
+  choices <- choices[lengths(choices) > 0]
+  # a group with a single session would show its value instead of a group
+  lapply(choices, as.list)
+}
+
+#' The kind and name of a session from its value in the session list
+#' @noRd
+parse_session_value <- function(value) {
+  where <- sub("/.*$", "", value)
+  if (!where %in% c("mine", "shared")) stop("unknown session")
+  list(where = where, name = clean_name(sub("^[^/]*/", "", value)))
 }
 
 sessionsUI <- function(id) {
@@ -15,12 +50,14 @@ sessionsUI <- function(id) {
     class = "fsl-sessions",
     tags$p(tags$b("Save the loaded dataset")),
     textInput(ns("name"), label = NULL, placeholder = "session name", width = "100%"),
+    uiOutput(ns("where_ui")),
     actionButton(ns("save"), "Save", icon = icon("save"), class = "btn-block"),
     tags$hr(),
     tags$p(tags$b("Open a saved session")),
     selectizeInput(ns("session"), label = NULL, choices = NULL, width = "100%", options = list(placeholder = "saved sessions")),
     actionButton(ns("load"), "Open", icon = icon("folder-open"), class = "btn-block"),
-    helpText("Sessions are shared by all users of this server. Ctrl+S saves the session."),
+    uiOutput(ns("delete_ui")),
+    uiOutput(ns("help")),
     # Ctrl+S (Cmd+S on Mac) saves the session instead of the web page.
     # If the save dialog is already open, it confirms it
     tags$script(HTML(sprintf(
@@ -36,33 +73,54 @@ sessionsUI <- function(id) {
   )
 }
 
-#' @param loaded dataset coming from the Load tab
+#' @param loaded dataset coming from the Load tab (with the slot query if it comes from the metadata library)
+#' @param user reactive, the username (NULL if not signed in)
+#' @param restore_selection function(query) showing the selection of the metadata library of a session
 #' @return dataset: the last one loaded, either from the Load tab or from a saved session
 #' @noRd
-sessionsServer <- function(id, loaded) {
+sessionsServer <- function(id, loaded, user = reactive(NULL), restore_selection = function(query) NULL) {
   moduleServer(
     id,
     function(input, output, session) {
 
+      ns <- session$ns
       output_rv <- dataset_rv()
       refresh <- reactiveVal(0)
 
-      observeEvent(refresh(), {
-        updateSelectizeInput(session, "session", choices = list_sessions())
+      observeEvent(list(refresh(), user()), ignoreNULL = FALSE, {
+        updateSelectizeInput(session, "session", choices = session_choices(user()), selected = character(0))
       })
 
       observeEvent(loaded$time, {
-        set_dataset(output_rv, loaded$data, loaded$name)
+        set_dataset(output_rv, loaded$data, loaded$name, loaded$query)
       })
 
-      # name of the last save in this browser session, reused by Ctrl+S.
+      output$where_ui <- renderUI({
+        if (is.null(user())) return(NULL)
+        radioButtons(ns("where"), NULL, inline = TRUE, choices = c("Only for me" = "mine", "Shared" = "shared"), selected = "mine")
+      })
+      where <- function() if (is.null(user())) "shared" else input$where %||% "mine"
+
+      output$help <- renderUI({
+        if (is.null(user())) {
+          helpText("Sessions are shared by all users of this server. Sign in (Account menu) to keep sessions of your own. Ctrl+S saves the session.")
+        } else {
+          helpText("Your sessions are only seen by you; shared sessions by all users. Ctrl+S saves the session.")
+        }
+      })
+
+      output$delete_ui <- renderUI({
+        if (is.null(user()) || !startsWith(input$session %||% "", "mine/")) return(NULL)
+        actionButton(ns("delete"), "Delete", icon = icon("trash"), class = "btn-block")
+      })
+
+      # name and place of the last save in this browser session, reused by Ctrl+S.
       # It lives in this Shiny session only, so it is forgotten when the page is
       # reloaded and never shared with other users
-      saved_name <- reactiveVal(NULL)
+      saved_as <- reactiveVal(NULL)
+      observeEvent(user(), ignoreInit = TRUE, ignoreNULL = FALSE, saved_as(NULL))
 
-      clean_name <- function(x) gsub("[^A-Za-z0-9_.-]+", "_", sub("\\.rds$", "", trimws(x)))
-
-      save_session <- function(name) {
+      save_session <- function(name, where) {
         if (is.null(output_rv$data)) {
           showNotification("There is no dataset to save. Load data first.", type = "warning")
           return(invisible(FALSE))
@@ -70,16 +128,20 @@ sessionsServer <- function(id, loaded) {
         name <- clean_name(name)
         if (name == "") name <- dataset_basename(output_rv$name)
         safely(context = "saving the session", {
-          saveRDS(list(data = output_rv$data, name = output_rv$name), file.path(sessions_folder(), paste0(name, ".rds")))
-          saved_name(name)
+          saveRDS(
+            list(data = output_rv$data, name = output_rv$name, query = output_rv$query, user = user(),
+                 saved = format(Sys.time(), "%Y-%m-%d %H:%M:%S", tz = "UTC")),
+            file.path(sessions_dir(where, user()), paste0(name, ".rds"))
+          )
+          saved_as(list(name = name, where = where))
           updateTextInput(session, "name", value = name)
-          showNotification(sprintf("Session saved as %s", name), type = "message")
+          showNotification(sprintf("Session saved as %s (%s)", name, if (where == "mine") "only for you" else "shared"), type = "message")
           refresh(refresh() + 1)
         })
         invisible(TRUE)
       }
 
-      observeEvent(input$save, save_session(input$name))
+      observeEvent(input$save, save_session(input$name, where()))
 
       # Ctrl+S: save under the name used before, or ask for one the first time
       observeEvent(input$shortcut, {
@@ -87,22 +149,24 @@ sessionsServer <- function(id, loaded) {
           showNotification("There is no dataset to save. Load data first.", type = "warning")
           return()
         }
-        if (!is.null(saved_name())) {
-          save_session(saved_name())
+        if (!is.null(saved_as())) {
+          save_session(saved_as()$name, saved_as()$where)
           return()
         }
         showModal(modalDialog(
           title = "Save session",
-          textInput(session$ns("shortcut_name"), "Session name", value = dataset_basename(output_rv$name), width = "100%"),
+          textInput(ns("shortcut_name"), "Session name", value = dataset_basename(output_rv$name), width = "100%"),
+          if (!is.null(user())) radioButtons(ns("shortcut_where"), NULL, inline = TRUE,
+                                             choices = c("Only for me" = "mine", "Shared" = "shared"), selected = where()),
           # Enter in the text box saves
           tags$script(HTML(sprintf(
             "setTimeout(function() { $('#%1$s').focus().select().on('keydown', function(e) {
                if (e.key === 'Enter') { e.preventDefault(); $('#%2$s').click(); } }); }, 300);",
-            session$ns("shortcut_name"), session$ns("shortcut_confirm")
+            ns("shortcut_name"), ns("shortcut_confirm")
           ))),
           footer = tagList(
             modalButton("Cancel"),
-            actionButton(session$ns("shortcut_confirm"), "Save", icon = icon("save"), class = "btn-primary")
+            actionButton(ns("shortcut_confirm"), "Save", icon = icon("save"), class = "btn-primary")
           ),
           easyClose = TRUE
         ))
@@ -110,15 +174,45 @@ sessionsServer <- function(id, loaded) {
 
       observeEvent(input$shortcut_confirm, {
         removeModal()
-        save_session(input$shortcut_name)
+        save_session(input$shortcut_name, if (is.null(user())) "shared" else input$shortcut_where %||% "mine")
       })
 
       observeEvent(input$load, {
         req(input$session)
         safely(context = "loading the session", {
-          d <- readRDS(file.path(sessions_folder(), paste0(input$session, ".rds")))
-          set_dataset(output_rv, d$data, d$name)
-          showNotification(sprintf("Loaded session %s", input$session), type = "message")
+          s <- parse_session_value(input$session)
+          d <- readRDS(file.path(sessions_dir(s$where, user()), paste0(s$name, ".rds")))
+          set_dataset(output_rv, d$data, d$name, d$query)
+          if (!is.null(d$query)) {
+            restore_selection(d$query)
+            showNotification(
+              sprintf("Loaded session %s. Its metadata library selection is back in the Load tab: Link & load these flies there to include flies added to the sheets since.", s$name),
+              type = "message", duration = 10
+            )
+          } else {
+            showNotification(sprintf("Loaded session %s", s$name), type = "message")
+          }
+        })
+      })
+
+      observeEvent(input$delete, {
+        req(input$session)
+        s <- parse_session_value(input$session)
+        showModal(modalDialog(
+          title = "Delete session",
+          sprintf("Delete your session %s? This cannot be undone.", s$name),
+          footer = tagList(modalButton("Cancel"), actionButton(ns("delete_confirm"), "Delete", class = "btn-danger")),
+          easyClose = TRUE
+        ))
+      })
+      observeEvent(input$delete_confirm, {
+        removeModal()
+        safely(context = "deleting the session", {
+          s <- parse_session_value(input$session)
+          if (s$where != "mine") stop("only your own sessions can be deleted")
+          unlink(file.path(sessions_dir("mine", user()), paste0(s$name, ".rds")))
+          showNotification(sprintf("Session %s deleted", s$name), type = "message")
+          refresh(refresh() + 1)
         })
       })
 
