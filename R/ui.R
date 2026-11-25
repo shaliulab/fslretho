@@ -70,9 +70,10 @@ get_sidebar <- function() {
       shinydashboard::menuItem("Sleep analysis", tabName = "sleep", icon = icon("moon")),
       shinydashboard::menuItem("Bout analysis", tabName = "bout", icon = icon("moon")),
       shinydashboard::menuItem("Period analysis", tabName = "period", icon = icon("clock")),
-      shinydashboard::menuItem("Revise metadata", tabName = "metadata", icon = icon("table")),
+      shinydashboard::menuItem("Download datasets", tabName = "downloads", icon = icon("download")),
       shinydashboard::menuItem("Reproducibility script", tabName = "reproducibility", icon = icon("code")),
-      shinydashboard::menuItem("Help", tabName = "help", icon = icon("question-circle"))
+      shinydashboard::menuItem("Help", tabName = "help", icon = icon("question-circle")),
+      shinydashboard::menuItem("About", tabName = "about", icon = icon("info-circle"))
     )
   )
 }
@@ -98,9 +99,10 @@ get_body <- function() {
       tab("sleep", esquisseModuleUI("sleepPlot"), flySummaryUI("sleepSummary"), sleepLatencyUI("sleepLatency")),
       tab("bout", esquisseModuleUI("boutPlot"), flySummaryUI("boutSummary")),
       tab("period", periodAnalysisUI("periodAnalysis")),
-      tab("metadata", viewMetadataUI("viewMetadata")),
+      tab("downloads", downloadCardsUI("downloads")),
       tab("reproducibility", reproducibilityModuleUI("reproducibility")),
-      tab("help", helpPageUI("help"))
+      tab("help", helpPageUI("help")),
+      tab("about", aboutUI("about"))
     )
   )
 }

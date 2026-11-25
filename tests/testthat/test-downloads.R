@@ -35,3 +35,25 @@ test_that("downloads have id, t and a descriptive value column", {
   expect_equal(out$period_h, c(23, 24))
   expect_false("period_h" %in% names(pg))
 })
+
+test_that("every download has details and an example table", {
+  expect_setequal(names(DOWNLOAD_DETAILS), c("dbfiles", names(DOWNLOADS)))
+  for (d in DOWNLOAD_DETAILS) expect_true(all(c("title", "description", "row", "from") %in% names(d)))
+  dir <- file.path(testthat::test_path(), "..", "..", "inst", "download_examples")
+  if (!dir.exists(dir)) dir <- download_examples_dir()
+  for (name in names(DOWNLOADS)) {
+    example <- read_download_example(name, dir)
+    expect_false(is.null(example), info = name)
+    # the example has the columns of the download
+    expect_equal(names(example)[1], "id", info = name)
+  }
+  expect_null(read_download_example("not-a-download", dir))
+})
+
+test_that("the sampling of an example is shown in words", {
+  expect_equal(example_sampling(data.table::data.table(id = "a", t = c("0", "1800", "3600"))), "t every 30 min")
+  expect_equal(example_sampling(data.table::data.table(id = "a", t = c("0", "10", "20"))), "t every 10 s")
+  expect_equal(example_sampling(data.table::data.table(id = "a", t = c("0", "30", "70"))), "t every ~35 s")
+  expect_equal(example_sampling(data.table::data.table(id = "a", period_h = c("16", "16.1", "16.2"))), "period every 6 min")
+  expect_null(example_sampling(data.table::data.table(id = c("a", "b"), value = c("1", "2"))))
+})

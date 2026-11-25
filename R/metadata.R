@@ -653,25 +653,3 @@ show_problems_modal <- function(problems, title) {
     footer = modalButton("Close")
   ))
 }
-
-
-#' Display a data table output of the loaded metadata
-#' @noRd
-viewMetadataUI <- function(id) {
-  ns <- NS(id)
-  dataTableOutput(ns("metadata"))
-}
-
-viewMetadataServer <- function(id, input_rv) {
-  moduleServer(
-    id,
-    function(input, output, session) {
-      output$metadata <- renderDataTable({
-        meta <- data.table::copy(behavr::meta(req(input_rv$data)))
-        # list columns (file_info) cannot be shown
-        meta[, names(meta)[sapply(meta, is.list)] := NULL]
-        meta
-      })
-    }
-  )
-}

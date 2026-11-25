@@ -21,7 +21,7 @@ help_workflow <- function() {
       tags$li(tags$b("Period analysis"), ": periodograms and spectrograms of the data shown in Sleep analysis, with its filters applied."),
       tags$li(tags$b("Raw"), ": look at the tracking of a single fly, to check that the scoring makes sense."),
       tags$li(tags$b("Snapshot viewer"), ": the pictures the ethoscope took during the experiment, as images or as a video."),
-      tags$li(tags$b("Download datasets"), " (top bar): export any table as .csv; ", tags$b("Reproducibility script"), ": the same analysis as an R script.")
+      tags$li(tags$b("Download datasets"), " (tab, and a menu in the top bar): export any table as .csv; ", tags$b("Reproducibility script"), ": the same analysis as an R script.")
     ),
     tags$p("Times are in hours since ZT0 (lights on) of the day the experiment started, as given by the reference_hour of each fly.")
   )
@@ -265,6 +265,7 @@ help_period <- function() {
 help_other <- function() {
   tagList(
     tags$h4("Download datasets"),
+    tags$p("The Download datasets tab describes every file, with an example of its first rows; the menu of the same name in the top bar has the same files."),
     help_table(list(
       list("Ethoscope .db files", "The raw recordings of the loaded flies, in a .zip."),
       list("Sleep (scored)", "One row per fly and window: moving, asleep, sd_on..."),
@@ -279,7 +280,7 @@ help_other <- function() {
       list("Raw data", "The raw data of the fly last plotted in the Raw tab."),
       list("Periodogram / Spectrogram", "The results of the Period analysis tab.")
     )),
-    tags$p("Each file has the fly (id), the time (t, in seconds since ZT0) for time series, and the value, with a name saying what it is, e.g. fraction_of_time_asleep or sleep_per_day_min. The metadata of the flies is in the Revise metadata tab."),
+    tags$p("Each file has the fly (id), the time (t, in seconds since ZT0) for time series, and the value, with a name saying what it is, e.g. fraction_of_time_asleep or sleep_per_day_min."),
     tags$h4("Sessions"),
     tags$p(
       "The Sessions menu (top bar) saves the loaded dataset on the server under the name you type, and opens ",
@@ -306,8 +307,8 @@ help_other <- function() {
       "to the sheets since."
     ),
     tags$h4("Other tabs"),
-    tags$p(tags$b("Revise metadata"), " shows the metadata of the loaded flies. ",
-           tags$b("Reproducibility script"), " gives an R script that repeats the analysis outside the app.")
+    tags$p(tags$b("Reproducibility script"), " gives an R script that repeats the analysis outside the app. ",
+           tags$b("About"), " lists the versions of R and of every package the app uses.")
   )
 }
 

@@ -6,6 +6,7 @@ server <- function(input, output, session) {
 
   track_usage()
   welcomePageServer("welcome", session)
+  aboutServer("about")
 
   # the user signed in (NULL if nobody is: the app works without an account)
   user <- accountServer("account")
@@ -18,7 +19,6 @@ server <- function(input, output, session) {
   loaded_data <- sessionsServer("sessions", load$dataset, user = user, restore_selection = load$restore_selection)
 
   output$dataset_name <- renderText(if (is.null(loaded_data$name)) "No data loaded" else loaded_data$name)
-  viewMetadataServer("viewMetadata", loaded_data)
   # the Raw tab opens the snapshot closest to the time clicked
   snapshot_request <- reactiveVal(NULL)
   snapshotViewerServer("snapshotViewer", loaded_data, snapshot_request)
@@ -86,7 +86,8 @@ server <- function(input, output, session) {
     summary_fun = list(
       `sleep-binned` = reactive(input[["sleepBin-summary_FUN"]]),
       `bouts` = reactive(input[["boutBin-summary_FUN"]])
-    )
+    ),
+    parent_session = session
   )
 
   reproducibilityModuleServer(

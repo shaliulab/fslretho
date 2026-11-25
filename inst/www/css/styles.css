@@ -49,6 +49,86 @@
   margin-bottom: 5px;
   text-align: left;
 }
+.fsl-downloads-more {
+  display: block;
+  margin-top: 5px;
+}
+
+/* ---- Download datasets tab: one card per file ---------------------------- */
+.fsl-download-intro {
+  max-width: 900px;
+  font-size: 15px;
+}
+.fsl-download-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+  gap: 15px;
+}
+.fsl-download-card {
+  background: #fff;
+  border: 1px solid #d2d6de;
+  border-top: 3px solid #3c8dbc;
+  border-radius: 3px;
+  padding: 12px 15px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.fsl-download-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.fsl-download-card-head h4 {
+  margin: 0;
+  font-weight: bold;
+}
+.fsl-download-card-from {
+  color: #777;
+  font-size: 12px;
+  margin: 2px 0 8px 0;
+}
+.fsl-download-card-facts {
+  padding-left: 18px;
+  margin-bottom: 10px;
+}
+/* thumbnail: the header and the first rows of an example, scrolled sideways when wide */
+.fsl-thumb {
+  margin-top: auto;
+  overflow-x: auto;
+  border: 1px solid #e3e3e3;
+  border-radius: 3px;
+  background: #fafafa;
+}
+.fsl-thumb table {
+  border-collapse: collapse;
+  font-family: Menlo, Consolas, monospace;
+  font-size: 11px;
+  white-space: nowrap;
+  width: 100%;
+}
+.fsl-thumb th {
+  background: #ecf0f5;
+  border-bottom: 1px solid #d2d6de;
+  padding: 3px 8px;
+  text-align: left;
+}
+.fsl-thumb td {
+  padding: 2px 8px;
+  border-bottom: 1px solid #f0f0f0;
+}
+.fsl-thumb .fsl-thumb-more td {
+  color: #aaa;
+  border-bottom: none;
+}
+.fsl-thumb-empty {
+  padding: 10px;
+  color: #999;
+}
+@media (max-width: 500px) {
+  .fsl-download-cards { grid-template-columns: 1fr; }
+}
 
 /* ---- Right side of the top bar (sessions, reload, dataset name) ---------- */
 .fsl-header-item {

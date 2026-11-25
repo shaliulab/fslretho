@@ -4,6 +4,9 @@ fslretho 3.1.0
 * Optional user accounts (Account menu): anybody can create one; the app still works without signing in. Passwords are stored as salted bcrypt hashes, and a browser stays signed in for 60 days.
 * Signed-in users can save sessions only for themselves, besides the shared ones, and delete them.
 * Metadata library (Load tab): the users listed in the configuration (metadata_library) select flies from the metadata sheets kept on the server, combined into one table and filtered by any column and by date; selections can be saved, and sessions remember the selection they were loaded from.
+* New Download datasets tab: a card per file with what it contains, what one row is and its first rows (from an example experiment, made with inst/download_examples/make_examples.R). The menu of the top bar stays, with a link to the tab.
+* New About tab: credits and the versions of R and of every R package the app uses (with the GitHub commit of the rethomics packages). The About link of the Welcome page opens it.
+* The Revise metadata tab is removed.
 
 fslretho2 2.1.0
 ---------------------------------------------------------------------

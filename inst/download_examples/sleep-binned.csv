@@ -1,0 +1,7 @@
+id,t,interval,fraction_of_time_asleep,sleep_min,p_wake,n_inactive,p_doze,n_active,mean_sd_interactions_per_window,fraction_of_time_moving,mean_max_velocity,fraction_of_windows_interpolated,sd_on
+2026-11-19_17-31-39_045aad|01,34200,default,0,0,0.4,5,0.08696,23,0,0.6647,13.7,0.1765,FALSE
+2026-11-19_17-31-39_045aad|01,36000,default,0,0,,0,0,29,0,0.676,6.553,0.005587,FALSE
+2026-11-19_17-31-39_045aad|01,37800,default,0,0,,0,0,29,0,0.8427,8.89,0.005618,FALSE
+2026-11-19_17-31-39_045aad|01,39600,default,0,0,,0,0,29,0,0.8757,7.91,0.0339,FALSE
+2026-11-19_17-31-39_045aad|01,41400,default,0,0,,0,0,29,0,0.8457,9.648,0.02857,FALSE
+2026-11-19_17-31-39_045aad|01,43200,default,0,0,,0,0,29,0,0.9148,10.07,0.05114,FALSE
