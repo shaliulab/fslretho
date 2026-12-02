@@ -6,7 +6,8 @@ DOWNLOADS <- c(
   `sleep-scored` = "Sleep (scored, one row per window)",
   `raw-data` = "Raw data (Raw tab)",
   `bouts` = "Sleep bouts (as plotted)",
-  `sleep-summary` = "Sleep summary",
+  `sleep-summary` = "Sleep summary (one row per fly and day)",
+  `sleep-summary-flies` = "Sleep summary (one row per fly, as plotted)",
   `bouts-summary` = "Sleep bouts summary",
   `sleep-latency` = "Sleep latency",
   `periodogram` = "Periodogram",
@@ -105,7 +106,24 @@ DOWNLOAD_DETAILS <- list(
   ),
   `sleep-summary` = list(
     title = "Sleep summary",
-    summary = "One value of sleep per fly",
+    summary = "Minutes asleep per fly, day and phase",
+    needs = "Open the Sleep analysis tab first",
+    description = paste(
+      "Minutes asleep of every fly in each day: sleep_min_L in the light phase (ZT 0-12 of that day), sleep_min_D in the dark phase",
+      "(ZT 12-24) and sleep_min, their sum. Day 1 is ZT 0-24, day 2 is ZT 24-48..., as in the day filter of the plots (after the",
+      "alignment on the SD, if any). The sum of sleep_min over the days of a fly is its total in the plot \"One value per fly\".",
+      "It uses the data of the Sleep analysis plot, with its filters, and does not depend on the variable and period chosen below it.",
+      "A phase without data is empty, not 0, and sleep_min is then that of the other one.",
+      "The first and last day of a recording are usually incomplete, so they have fewer minutes asleep.",
+      "As in the plot, a bin with part of its windows missing counts as a whole bin, and the values assume the mean as Summary function of",
+      "Sleep binning."
+    ),
+    row = "One row per fly and day with data",
+    from = "Sleep analysis tab"
+  ),
+  `sleep-summary-flies` = list(
+    title = "Sleep summary, as plotted",
+    summary = "One value per fly: that of the bar plot",
     needs = "Open the Sleep analysis tab first",
     description = paste(
       "One value per fly, as in the bar plot below the Sleep analysis plot: the variable and the period chosen there",
@@ -439,7 +457,8 @@ export_table <- function(name, data, y = NULL, fun = "mean", groups = character(
     },
     `sleep-scored` = keep(c("id", "t", "asleep")),
     `raw-data` = keep(c("id", "t", "x", "y"), c("id", "t", "x_position", "y_position")),
-    `sleep-summary` = , `bouts-summary` = keep(c("id", "value"), c("id", column_name(attr(data, "value_label") %||% "value"))),
+    `sleep-summary` = keep(c("id", "day", "sleep_min_L", "sleep_min_D", "sleep_min")),
+    `sleep-summary-flies` = , `bouts-summary` = keep(c("id", "value"), c("id", column_name(attr(data, "value_label") %||% "value"))),
     `sleep-latency` = keep(c("id", "value", "nights"), c("id", column_name(attr(data, "value_label") %||% "value"), "nights")),
     `periodogram` = {
       d[, period_h := period / 3600]

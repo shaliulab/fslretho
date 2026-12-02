@@ -27,7 +27,7 @@ test_that("downloads have id, t and a descriptive value column", {
 
   summary <- data.table::data.table(id = "a", genotype = "wt", value = 600, hours = 48)
   data.table::setattr(summary, "value_label", "Sleep per day (min)")
-  expect_equal(names(export_table("sleep-summary", summary)), c("id", "sleep_per_day_min"))
+  expect_equal(names(export_table("sleep-summary-flies", summary)), c("id", "sleep_per_day_min"))
 
   pg <- data.table::data.table(id = "a", period = behavr::hours(c(23, 24)), power = 1:2, signif_threshold = 1)
   out <- export_table("periodogram", pg)

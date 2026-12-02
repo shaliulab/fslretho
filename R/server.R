@@ -59,6 +59,7 @@ server <- function(input, output, session) {
   sleep_summary <- flySummaryServer("sleepSummary", sleep_plot, loaded_data,
                                     vars = c("asleep", "p_wake", "p_doze", "activity", "moving", "interactions", "max_velocity"),
                                     plot_y = sleep_y)
+  sleep_days <- sleepByDayServer("sleepDays", sleep_plot, loaded_data)
   sleep_latency_rv <- sleepLatencyServer("sleepLatency", sleep_plot, loaded_data)
   bout_summary <- flySummaryServer("boutSummary", bout_plot, loaded_data, vars = "duration", plot_y = bout_y)
 
@@ -76,7 +77,8 @@ server <- function(input, output, session) {
       `sleep-scored` = loaded_data,
       `raw-data` = raw_data,
       `bouts` = bout_plot,
-      `sleep-summary` = sleep_summary,
+      `sleep-summary` = sleep_days,
+      `sleep-summary-flies` = sleep_summary,
       `bouts-summary` = bout_summary,
       `sleep-latency` = sleep_latency_rv,
       `periodogram` = rhythm$periodogram,

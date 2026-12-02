@@ -45,7 +45,7 @@ raw <- load_raw_fly(meta[id == first_fly], c(0, 7 * 24), 100)
 
 datasets <- list(
   `sleep-binned` = sleep_binned, `sleep-binned-average` = sleep_binned, `sleep-scored` = scored, `raw-data` = raw, `bouts` = bouts,
-  `sleep-summary` = sleep_summary, `bouts-summary` = bouts_summary, `sleep-latency` = latency,
+  `sleep-summary` = sleep_by_day(sleep_binned, scored), `sleep-summary-flies` = sleep_summary, `bouts-summary` = bouts_summary, `sleep-latency` = latency,
   `periodogram` = periodogram, `spectrogram` = spectrogram
 )
 y <- list(`sleep-binned` = "asleep", `sleep-binned-average` = "asleep", `bouts` = "duration")

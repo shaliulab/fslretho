@@ -7,6 +7,7 @@ fslretho 3.5.0
 * The metadata has a new column with this option, sd_scored: TRUE for the flies with SD, FALSE for those without.
 * With this option, window lengths that are not a multiple of 10 s (5, 15, 25...) no longer lose windows because of the SD in-progress annotation.
 * Download "Sleep (binned, average of flies)": new columns, after the ones it had (which do not change), with the mean over the flies of moving, P(Wake), P(Doze) and SD interactions, and their number of flies (_n), standard deviation (_sd) and standard error (_sem), e.g. p_wake, p_wake_n, p_wake_sd and p_wake_sem. Flies without P(Wake) or P(Doze) in a bin are left out of its mean.
+* Download "Sleep summary": it now has one row per fly and day, with the minutes asleep in the light phase (sleep_min_L), in the dark phase (sleep_min_D) and their sum (sleep_min). Scripts that read one row per fly must add up the days of each fly, or use the new file "Sleep summary (one row per fly, as plotted)", which is the previous one (the value of the bar plot, for the variable and period chosen there), with a new name: -sleep-summary-flies.csv.
 * New functions load_ethoscope_sd and bin_dataset, used by the reproducibility script when the SD has its own parameters.
 
 fslretho 3.4.0

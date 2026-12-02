@@ -36,6 +36,13 @@ summary_label <- function(var, period) {
   }
 }
 
+#' Length of the bins of a binned dataset, from the start of each bin (seconds)
+#' @noRd
+bin_spacing <- function(t) {
+  bin <- stats::median(diff(sort(unique(t))))
+  if (!is.finite(bin) || bin <= 0) 60 else bin
+}
+
 #' Value of a variable for every fly over a period
 #'
 #' @param data binned data (one row per fly and bin, t in seconds since ZT0), as filtered in the plot above
@@ -49,8 +56,7 @@ summarise_flies <- function(data, meta, var, period = "total") {
   d <- data.table::as.data.table(data)
   d <- d[!is.na(get(var))]
   if (nrow(d) == 0) return(NULL)
-  bin <- stats::median(diff(sort(unique(d$t))))
-  if (!is.finite(bin) || bin <= 0) bin <- 60
+  bin <- bin_spacing(d$t)
   if (period %in% c("L", "D")) d <- d[((t %% 86400) < 43200) == (period == "L")]
 
   out <- d[, .(
@@ -69,6 +75,67 @@ summarise_flies <- function(data, meta, var, period = "total") {
   out <- meta[out, on = "id"]
   out[, id := factor(as.character(id), levels = intersect(sorted_flies(meta), as.character(id)))]
   out[order(id)]
+}
+
+#' Minutes of sleep of every fly in each day, in its light and its dark phase
+#'
+#' It splits the total of the bar plot (summarise_flies with asleep and the period total): the sum over the days of a fly
+#' is that total. As in it, the minutes of a bin are its fraction of time asleep times the length of the bin. The minutes of a bin
+#' across ZT12 or ZT24 (e.g. bins of 25 min) are shared according to the windows asleep on each side.
+#' @param data binned data (one row per fly and bin, t in seconds since ZT0), as filtered in the plot
+#' @param scored scored data (one row per window)
+#' @return data.table with id, day (1 for ZT 0-24, 2 for ZT 24-48..., as in add_day_phase), sleep_min_L (ZT 0-12 of that
+#' day), sleep_min_D (ZT 12-24) and sleep_min, their sum. A phase without data is NA. NULL if there is no data.
+#' @noRd
+sleep_by_day <- function(data, scored) {
+  half <- 43200
+  d <- data.table::as.data.table(data)
+  if (!"asleep" %in% names(d)) return(NULL)
+  d <- d[!is.na(asleep), .(id = as.character(id), t, asleep = as.numeric(asleep))]
+  if (nrow(d) == 0) return(NULL)
+  bin <- bin_spacing(d$t)
+  d[, minutes := asleep * bin / 60]
+  d[, across := floor(t / half) != ceiling((t + bin) / half) - 1]
+
+  # share of each half day in the bins across ZT12 or ZT24
+  shares <- NULL
+  if (any(d$across)) {
+    s <- data.table::as.data.table(scored)
+    s <- s[, .(id = as.character(id), time = t, t = floor(t / bin) * bin, asleep = as.logical(asleep),
+               interval = if ("interval" %in% names(s)) interval else "default")]
+    s[, window := window_lengths(s)]
+    s <- s[unique(d[across == TRUE, .(id, t)]), on = c("id", "t"), nomatch = NULL][!is.na(asleep)]
+    shares <- s[, .(asleep = sum(asleep * window)), by = .(id, t, half_day = floor(time / half))]
+    shares[, share := if (sum(asleep) > 0) asleep / sum(asleep) else 1 / .N, by = .(id, t)]
+    shares <- d[across == TRUE, .(id, t, minutes)][shares, on = c("id", "t"), allow.cartesian = TRUE]
+    shares <- shares[, .(id, half_day, minutes = minutes * share)]
+  }
+  out <- rbind(d[across == FALSE, .(id, half_day = floor(t / half), minutes)], shares)
+  out <- out[, .(minutes = sum(minutes)), by = .(id, half_day)]
+  # as in add_day_phase
+  out[, `:=`(day = as.integer(floor(half_day / 2) + 1), phase = ifelse(half_day %% 2 == 0, "L", "D"))]
+  out <- out[, .(sleep_min_L = minutes[phase == "L"][1], sleep_min_D = minutes[phase == "D"][1], sleep_min = sum(minutes)), by = .(id, day)]
+  out[order(id, day)]
+}
+
+#' Minutes of sleep of every fly in each day, for the Sleep summary download
+#' @param plot_rv dataset shown in the sleep plot (filtered binned data)
+#' @param scored_rv the loaded dataset (scored, one row per window)
+#' @return dataset, see sleep_by_day
+#' @noRd
+sleepByDayServer <- function(id, plot_rv, scored_rv) {
+  moduleServer(
+    id,
+    function(input, output, session) {
+      output_rv <- dataset_rv()
+      observeEvent(plot_rv$data, {
+        safely(context = "summarising the sleep of each day", {
+          set_dataset(output_rv, sleep_by_day(plot_rv$data, req(scored_rv$data)), plot_rv$name)
+        })
+      })
+      output_rv
+    }
+  )
 }
 
 flySummaryUI <- function(id) {
