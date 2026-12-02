@@ -51,12 +51,20 @@ DOWNLOAD_DETAILS <- list(
     summary = "Mean, SD and SEM of the flies in time bins",
     needs = "Open the Sleep analysis tab first",
     description = paste(
-      "The average of all flies in every time bin, for each group of the first plot of the Sleep analysis tab: the variable",
-      "on its Y axis in the Sleep (binned) file, averaged over the flies (every fly weighs the same).",
+      "The average of all flies in every time bin, for each group of the first plot of the Sleep analysis tab: the values of",
+      "the Sleep (binned) file averaged over the flies (every fly weighs the same).",
+      "The variable on the Y axis of the plot comes first, with n_flies, sd and sem.",
       "The groups are the metadata columns, day or phase used in the plot as color, fill, group, facet...: without any, it is one average of",
       "all flies. n_flies is the number of flies with data in the bin; sd (standard deviation) and sem (standard error) are",
       "those of the flies, empty if there is only one. interval is as in Sleep (binned): during an SD scored with its own parameters, the flies",
-      "scored with them (sd) and the others of the group (default, e.g. controls) are averaged apart, and each fly counts once per bin."
+      "scored with them (sd) and the others of the group (default, e.g. controls) are averaged apart, and each fly counts once per bin.",
+      "Then, whatever is plotted, the mean of movement (fraction of the windows of the bin in which the fly moved, 0 to 1),",
+      "P(Wake) and P(Doze) (probabilities per minute, 0 to 1) and interactions (of the sleep depriver with the fly, mean number per",
+      "window, not the total of the bin), those in the data, with the names of the Sleep (binned) file. Each has its own number of",
+      "flies (_n), standard deviation (_sd) and standard error (_sem): flies that were never inactive in a bin have no P(Wake), those",
+      "never active no P(Doze), and they are left out. The columns _n are the flies left. If one of the four is the variable plotted, its mean",
+      "is only in the first columns. Movement and interactions follow the Summary function of Sleep binning",
+      "(with the median, median_moving and median_interactions), P(Wake) and P(Doze) do not."
     ),
     row = "One row per group and bin (Sleep binning: 30 min by default); t is the start of the bin",
     from = "Sleep analysis tab"
@@ -353,29 +361,48 @@ plot_groups <- function(target, data) {
   setdiff(intersect(unique(as.character(vars)), names(data)), measured)
 }
 
+#' Variables always averaged in the download of the average of the flies, whatever is on the Y axis of the plot
+#' @noRd
+AVERAGED_VARS <- c("moving", "p_wake", "p_doze", "interactions")
+
 #' Average of the flies in each bin, for each group
+#'
+#' Every fly weighs the same: it has one value per bin. The flies without a value (e.g. P(Wake) of a fly that was never
+#' inactive in the bin) are left out of the mean of that variable, and of its n, sd and sem.
 #' @param d binned data of each fly
-#' @param y variable averaged
+#' @param y variable on the Y axis of the plot
 #' @param groups columns with the groups
 #' @return data.table with the groups, t, interval (if in d), the mean of y with the same name as in the binned
-#' download, n_flies (flies with a value in the bin), sd and sem (NA with less than 2 flies)
+#' download, n_flies (flies with a value in the bin), sd and sem (NA with less than 2 flies). Then, for each of
+#' AVERAGED_VARS in d, its mean with the name of the binned download, and the same name with _n, _sd and _sem.
+#' If y is one of them its mean is not repeated (it is before n_flies), but its _n, _sd and _sem are.
 #' @noRd
 average_flies <- function(d, y, groups = character(0), fun = "mean") {
   if (is.null(y) || !y %in% names(d) || !(is.numeric(d[[y]]) || is.logical(d[[y]]))) {
     y <- intersect(SLEEP_BINNED_VARS, names(d))[1]
   }
   by <- unique(c(groups, "t", intersect("interval", names(d))))
-  value <- as.numeric(d[[y]])
-  out <- d[, {
+  vars <- unique(c(y, intersect(AVERAGED_VARS, names(d))))
+  values <- lapply(d[, vars, with = FALSE], as.numeric)
+  out <- d[, unlist(lapply(values, function(value) {
     v <- value[.I]
     v <- v[!is.na(v)]
     n <- length(v)
     s <- if (n > 1) stats::sd(v) else NA_real_
-    list(mean = if (n > 0) mean(v) else NA_real_, n_flies = n, sd = s, sem = s / sqrt(n))
-  }, by = by]
+    list(mean = if (n > 0) mean(v) else NA_real_, n = n, sd = s, sem = s / sqrt(n))
+  }), recursive = FALSE), by = by]
   # column numbers and not names: a column of the metadata could have one of these names
   data.table::setorderv(out, names(out)[seq_along(by)])
-  data.table::setnames(out, make.unique(c(by, binned_column_name(y, fun), "n_flies", "sd", "sem")))
+
+  stats_of <- function(var) paste0(binned_column_name(var, fun), c("", "_n", "_sd", "_sem"))
+  columns <- c(by, binned_column_name(y, fun), "n_flies", "sd", "sem", unlist(lapply(vars[-1], stats_of)))
+  if (y %in% AVERAGED_VARS) {
+    # by its name too, so that the file always has the same columns
+    first <- length(by) + 1
+    out <- cbind(out, out[, first + 1:3, with = FALSE])
+    columns <- c(columns, stats_of(y)[-1])
+  }
+  data.table::setnames(out, make.unique(columns))
   out[]
 }
 

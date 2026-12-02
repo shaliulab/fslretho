@@ -68,7 +68,7 @@ test_that("the average of flies is that of the binned file", {
   }
 
   all <- export_table("sleep-binned-average", binned, y = "asleep")
-  expect_equal(names(all), c("t", "interval", "fraction_of_time_asleep", "n_flies", "sd", "sem"))
+  expect_equal(names(all), c("t", "interval", "fraction_of_time_asleep", "n_flies", "sd", "sem", "p_wake", "p_wake_n", "p_wake_sd", "p_wake_sem"))
   expect_equal(all$n_flies, c(4, 4, 3, 5, 5, 5))
   check(all)
   by_genotype <- export_table("sleep-binned-average", binned, y = "asleep", groups = "genotype")
@@ -81,7 +81,7 @@ test_that("the average of flies is that of the binned file", {
   # one fly: sd and sem are empty in the file
   path <- tempfile(fileext = ".csv")
   data.table::fwrite(export_table("sleep-binned-average", binned[id == "c"], y = "asleep"), path)
-  expect_match(readLines(path)[2], "^0,default,[0-9.]+,1,,$")
+  expect_match(readLines(path)[2], "^0,default,[0-9.]+,1,,,[0-9.]+,1,,$")
   # a bin without any value
   out <- export_table("sleep-binned-average", binned[id == "b"], y = "asleep")
   expect_equal(out$n_flies, c(0, 1, 1, 1, 1, 1))
@@ -94,7 +94,46 @@ test_that("the average of flies is that of the binned file", {
   expect_equal(nrow(export_table("sleep-binned-average", two, y = "asleep")), 7)
   # a metadata column with the name of a result
   expect_equal(names(export_table("sleep-binned-average", data.table::copy(binned)[, sd := sex], y = "asleep", groups = "sd")),
-               c("sd", "t", "interval", "fraction_of_time_asleep", "n_flies", "sd.1", "sem"))
+               c("sd", "t", "interval", "fraction_of_time_asleep", "n_flies", "sd.1", "sem", "p_wake", "p_wake_n", "p_wake_sd", "p_wake_sem"))
+})
+
+test_that("the average of flies has moving, P(Wake), P(Doze) and interactions, each with its own number of flies", {
+  set.seed(2)
+  binned <- data.table::CJ(id = letters[1:6], t = seq(0, 7) * 1800)
+  binned[, `:=`(asleep = runif(.N), moving = runif(.N), interactions = runif(.N, 0, 3), p_wake = runif(.N), p_doze = runif(.N),
+                interval = "default", genotype = ifelse(id %in% c("a", "b", "c"), "wt", "mut"))]
+  # undefined for some flies, for all but one, and for all
+  binned[id %in% c("a", "b") | t == 1800 & id != "c" | t == 3600, p_wake := NA]
+  binned[sample(.N, 20) , p_doze := NA]
+  path <- tempfile(fileext = ".csv")
+  for (fun in c("mean", "median")) for (y in c("asleep", "p_wake", "moving")) for (groups in list(character(0), "genotype")) {
+    out <- export_table("sleep-binned-average", binned, y = y, fun = fun, groups = groups)
+    expect_equal(anyDuplicated(names(out)), 0)
+    # the first columns are those of always
+    expect_equal(names(out)[1:(length(groups) + 6)], c(groups, "t", "interval", binned_column_name(y, fun), "n_flies", "sd", "sem"))
+    data.table::fwrite(export_table("sleep-binned", binned, y = "asleep", fun = fun), path)
+    f <- as.data.frame(data.table::fread(path))
+    f$genotype <- ifelse(f$id %in% c("a", "b", "c"), "wt", "mut")
+    for (v in c("moving", "p_wake", "p_doze", "interactions")) {
+      col <- binned_column_name(v, fun)
+      for (i in seq_len(nrow(out))) {
+        x <- f[[col]][f$t == out$t[i] & (if (length(groups) == 0) TRUE else f$genotype == out$genotype[i])]
+        x <- x[!is.na(x)]
+        expect_equal(out[[paste0(col, "_n")]][i], length(x))
+        expect_equal(out[[col]][i], if (length(x) > 0) mean(x) else NA_real_)
+        expect_equal(out[[paste0(col, "_sd")]][i], if (length(x) > 1) sd(x) else NA_real_)
+        expect_equal(out[[paste0(col, "_sem")]][i], if (length(x) > 1) sd(x) / sqrt(length(x)) else NA_real_)
+      }
+      expect_false(any(is.nan(out[[col]])))
+    }
+    if (y == "p_wake") expect_equal(out$n_flies, out$p_wake_n)
+  }
+  # without one of the variables, its columns are left out, as in the binned file
+  out <- export_table("sleep-binned-average", binned[, !c("interactions", "moving")], y = "asleep")
+  expect_false(any(grepl("interactions|moving", names(out))))
+  # DAM data: interactions does not exist
+  expect_true(all(c("p_wake_n", "fraction_of_time_moving_sem") %in%
+                    names(export_table("sleep-binned-average", binned[, !"interactions"], y = "asleep"))))
 })
 
 test_that("the groups averaged are those of the plot", {

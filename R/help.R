@@ -309,7 +309,9 @@ help_other <- function() {
       list("Sleep (binned, average of flies)", paste(
         "The average of the flies in each bin of the file above, for the plotted variable: the mean (every fly weighs the same),",
         "n_flies (flies with data in the bin), sd and sem. One row per bin and group: the metadata columns, day or phase used in the",
-        "plot as color, fill, group, facet... Without any, the average of all flies."
+        "plot as color, fill, group, facet... Without any, the average of all flies. Then the same for moving (fraction of the windows),",
+        "P(Wake), P(Doze) and interactions (mean number per window), each with its own number of flies (_n), _sd and _sem: flies without P(Wake)",
+        "or P(Doze) in a bin are left out of its mean."
       )),
       list("Sleep bouts", "The data of the Bout analysis plot, with its filters."),
       list("Summaries", "One row per fly, as in the plots at the bottom of the Sleep and Bout tabs."),

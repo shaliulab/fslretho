@@ -1,7 +1,7 @@
-t,interval,fraction_of_time_asleep,n_flies,sd,sem
-34200,default,0.04491,4,0.08982,0.04491
-36000,default,0,4,0,0
-37800,default,0,4,0,0
-39600,default,0,4,0,0
-41400,default,0,4,0,0
-43200,default,0.1736,4,0.3472,0.1736
+t,interval,fraction_of_time_asleep,n_flies,sd,sem,fraction_of_time_moving,fraction_of_time_moving_n,fraction_of_time_moving_sd,fraction_of_time_moving_sem,p_wake,p_wake_n,p_wake_sd,p_wake_sem,p_doze,p_doze_n,p_doze_sd,p_doze_sem,mean_sd_interactions_per_window,mean_sd_interactions_per_window_n,mean_sd_interactions_per_window_sd,mean_sd_interactions_per_window_sem
+34200,default,0.04491,4,0.08982,0.04491,0.6415,4,0.08677,0.04339,0.3667,2,0.04714,0.03333,0.08469,4,0.05852,0.02926,0,4,0,0
+36000,default,0,4,0,0,0.7634,4,0.06888,0.03444,,0,,,0.008929,4,0.01786,0.008929,0,4,0,0
+37800,default,0,4,0,0,0.8482,4,0.08931,0.04466,,0,,,0.008929,4,0.01786,0.008929,0,4,0,0
+39600,default,0,4,0,0,0.8328,4,0.1251,0.06253,,0,,,0,4,0,0,0,4,0,0
+41400,default,0,4,0,0,0.803,4,0.1455,0.07274,,0,,,0.01923,4,0.03846,0.01923,0,4,0,0
+43200,default,0.1736,4,0.3472,0.1736,0.7034,4,0.2969,0.1484,0,1,,,0.03426,4,0.04718,0.02359,0,4,0,0
