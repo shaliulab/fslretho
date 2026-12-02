@@ -1,7 +1,13 @@
 #' Functions available to summarise each time bin
 #' (P(Wake) and P(Doze) are not summary functions: see transition_probabilities)
 #' @noRd
-SUMMARY_FUNCTIONS <- list(mean = mean, median = stats::median, max = max, min = min)
+SUMMARY_FUNCTIONS <- list(
+  mean = mean,
+  # the median of TRUE / FALSE values is logical or a number depending on how many there are, and data.table
+  # stops if the type changes between bins
+  median = function(x) as.numeric(stats::median(x)),
+  max = max, min = min
+)
 
 #' Probability of leaving a state, as defined in Wiggin et al. 2020 (PNAS 117:10024)
 #'

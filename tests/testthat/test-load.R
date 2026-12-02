@@ -39,6 +39,17 @@ test_that("example data is linked, then loaded", {
   expect_false("fsl_row" %in% names(behavr::meta(res$data)))
 })
 
+test_that("windows repeated by the merge of the annotations are dropped, not those of another interval", {
+  d <- data.table::data.table(id = "a", t = c(0, 10, 10, 10, 10, 20), interval = c("default", "default", "default", "sd", "sd", "default"),
+                              asleep = c(TRUE, TRUE, TRUE, FALSE, FALSE, TRUE), key = "id")
+  behavr::setbehavr(d, data.table::data.table(id = "a", genotype = "wt", key = "id"))
+  out <- drop_repeated_windows(d)
+  expect_true(behavr::is.behavr(out))
+  expect_equal(out$t, c(0, 10, 10, 20))
+  expect_equal(out$interval, c("default", "default", "sd", "default"))
+  expect_equal(nrow(drop_repeated_windows(out)), 4)
+})
+
 test_that("only the flies selected are loaded", {
   lines <- c("machine_name,date,region_id,reference_hour", "E_029,2016-01-25,1,7", "E_029,2016-01-25,2,7")
   all <- load_with(lines)

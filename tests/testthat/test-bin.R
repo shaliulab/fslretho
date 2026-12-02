@@ -101,3 +101,10 @@ test_that("binned data has the day and phase of each bin", {
   expect_equal(binned[t == behavr::hours(24), c(unique(day), unique(phase))], c("2", "L"))
   expect_equal(binned[t == behavr::hours(36), unique(phase)], "D")
 })
+
+test_that("the median of logical values works with any number of windows per bin", {
+  # 3 windows in the first bin (median TRUE), 2 in the second (median 0.5)
+  d <- data.table::data.table(id = "a", t = c(0, 10, 20, 300, 310), asleep = c(TRUE, TRUE, FALSE, TRUE, FALSE), key = "id")
+  behavr::setbehavr(d, data.table::data.table(id = "a", key = "id"))
+  expect_equal(bin_dataset(d, 5, SUMMARY_FUNCTIONS$median)$asleep, c(1, 0.5))
+})
