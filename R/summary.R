@@ -85,7 +85,8 @@ summarise_flies <- function(data, meta, var, period = "total") {
 #' @param data binned data (one row per fly and bin, t in seconds since ZT0), as filtered in the plot
 #' @param scored scored data (one row per window)
 #' @return data.table with id, day (1 for ZT 0-24, 2 for ZT 24-48..., as in add_day_phase), sleep_min_L (ZT 0-12 of that
-#' day), sleep_min_D (ZT 12-24) and sleep_min, their sum. A phase without data is NA. NULL if there is no data.
+#' day), sleep_min_D (ZT 12-24) and sleep_min, their sum. A phase without data is NA. data_min_L and data_min_D are the
+#' minutes of the windows scored in each phase (720 if it is complete, 0 without data), in the bins of data. NULL if there is no data.
 #' @noRd
 sleep_by_day <- function(data, scored) {
   half <- 43200
@@ -97,24 +98,27 @@ sleep_by_day <- function(data, scored) {
   d[, minutes := asleep * bin / 60]
   d[, across := floor(t / half) != ceiling((t + bin) / half) - 1]
 
+  # the windows in the bins
+  s <- data.table::as.data.table(scored)
+  s <- s[, .(id = as.character(id), t, asleep = as.logical(asleep), interval = if ("interval" %in% names(s)) interval else "default")]
+  s[, window := window_lengths(s)]
+  s[, `:=`(time = t, t = floor(t / bin) * bin)]
+  s <- s[unique(d[, .(id, t)]), on = c("id", "t"), nomatch = NULL][!is.na(asleep)]
+  s <- s[, .(asleep = sum(asleep * window), data = sum(window)), by = .(id, t, half_day = floor(time / half))]
+  data_min <- s[, .(data = sum(data) / 60), by = .(id, half_day)]
+
   # share of each half day in the bins across ZT12 or ZT24
-  shares <- NULL
-  if (any(d$across)) {
-    s <- data.table::as.data.table(scored)
-    s <- s[, .(id = as.character(id), time = t, t = floor(t / bin) * bin, asleep = as.logical(asleep),
-               interval = if ("interval" %in% names(s)) interval else "default")]
-    s[, window := window_lengths(s)]
-    s <- s[unique(d[across == TRUE, .(id, t)]), on = c("id", "t"), nomatch = NULL][!is.na(asleep)]
-    shares <- s[, .(asleep = sum(asleep * window)), by = .(id, t, half_day = floor(time / half))]
-    shares[, share := if (sum(asleep) > 0) asleep / sum(asleep) else 1 / .N, by = .(id, t)]
-    shares <- d[across == TRUE, .(id, t, minutes)][shares, on = c("id", "t"), allow.cartesian = TRUE]
-    shares <- shares[, .(id, half_day, minutes = minutes * share)]
-  }
-  out <- rbind(d[across == FALSE, .(id, half_day = floor(t / half), minutes)], shares)
+  shares <- s[d[across == TRUE, .(id, t, minutes)], on = c("id", "t"), nomatch = NULL, allow.cartesian = TRUE]
+  shares[, share := if (sum(asleep) > 0) asleep / sum(asleep) else 1 / .N, by = .(id, t)]
+  out <- rbind(d[across == FALSE, .(id, half_day = floor(t / half), minutes)], shares[, .(id, half_day, minutes = minutes * share)])
   out <- out[, .(minutes = sum(minutes)), by = .(id, half_day)]
+  out <- data_min[out, on = c("id", "half_day")]
   # as in add_day_phase
   out[, `:=`(day = as.integer(floor(half_day / 2) + 1), phase = ifelse(half_day %% 2 == 0, "L", "D"))]
-  out <- out[, .(sleep_min_L = minutes[phase == "L"][1], sleep_min_D = minutes[phase == "D"][1], sleep_min = sum(minutes)), by = .(id, day)]
+  out <- out[, .(
+    sleep_min_L = minutes[phase == "L"][1], sleep_min_D = minutes[phase == "D"][1], sleep_min = sum(minutes),
+    data_min_L = sum(data[phase == "L"], na.rm = TRUE), data_min_D = sum(data[phase == "D"], na.rm = TRUE)
+  ), by = .(id, day)]
   out[order(id, day)]
 }
 

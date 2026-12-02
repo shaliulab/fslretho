@@ -50,10 +50,13 @@ test_that("minutes of sleep per day and phase add up to the total of the bar plo
   for (minutes in c(5, 30, 25, 35, 50)) {
     b <- bin_dataset(scored, minutes, mean)
     out <- sleep_by_day(b, scored)
-    expect_equal(names(out), c("id", "day", "sleep_min_L", "sleep_min_D", "sleep_min"))
+    expect_equal(names(out), c("id", "day", "sleep_min_L", "sleep_min_D", "sleep_min", "data_min_L", "data_min_D"))
     expect_equal(out$day, c(1:3, 1:3))
     expect_equal(out[, sum(sleep_min), by = id]$V1, total(b, behavr::meta(scored)))
     expect_equal(out$sleep_min, rowSums(out[, .(sleep_min_L, sleep_min_D)], na.rm = TRUE))
+    # minutes of data: the windows, whatever the bins. Day 1 starts at ZT10, and the data ends at ZT22 of day 3
+    expect_equal(out$data_min_L, rep(c(120, 720, 720), 2))
+    expect_equal(out$data_min_D, c(720, 720, 600, 720, 0, 600))
     # the phase without data is empty
     expect_equal(is.na(out$sleep_min_D), out$id == "b" & out$day == 2)
     expect_false(anyNA(out$sleep_min_L))
@@ -70,6 +73,12 @@ test_that("minutes of sleep per day and phase add up to the total of the bar plo
   out <- sleep_by_day(only, scored)
   expect_equal(out$day, c(2L, 2L))
   expect_true(all(is.na(out$sleep_min_D)))
+  # the data of the bins shown
+  expect_equal(out$data_min_L, c(720, 720))
+  expect_equal(out$data_min_D, c(0, 0))
+  # a partial phase shows its length in windows, not in bins
+  short <- scored[id == "a" & t < 43200 + 100]
+  expect_equal(sleep_by_day(bin_dataset(short, 30, mean), short)$data_min_D, 100 / 60)
   expect_equal(out$sleep_min_L, only[, sum(asleep) * 30, by = id]$V1)
   # awake is 0, not empty
   awake <- data.table::copy(scored)[, asleep := FALSE]
@@ -77,4 +86,15 @@ test_that("minutes of sleep per day and phase add up to the total of the bar plo
   expect_equal(out$sleep_min, rep(0, 6))
   expect_equal(sum(is.na(out$sleep_min_D)), 1)
   expect_null(sleep_by_day(only[0], scored))
+})
+
+test_that("minutes of sleep per day and phase with an SD that has its own window length", {
+  scored <- data.table::data.table(id = "a", t = c(seq(0, 43190, by = 10), seq(43200, 86340, by = 60)))
+  scored[, `:=`(interval = ifelse(t < 43200, "default", "sd"), asleep = t >= 43200 - 300 & t < 43200 + 600)]
+  data.table::setkey(scored, id)
+  behavr::setbehavr(scored, data.table::data.table(id = "a", sd_scored = TRUE, key = "id"))
+  for (minutes in c(30, 25, 50)) {
+    out <- sleep_by_day(bin_dataset(scored, minutes, mean), scored)
+    expect_equal(unlist(out[, -"id"]), c(day = 1, sleep_min_L = 5, sleep_min_D = 10, sleep_min = 15, data_min_L = 720, data_min_D = 720))
+  }
 })

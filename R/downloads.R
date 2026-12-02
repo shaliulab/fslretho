@@ -114,9 +114,10 @@ DOWNLOAD_DETAILS <- list(
       "alignment on the SD, if any). The sum of sleep_min over the days of a fly is its total in the plot \"One value per fly\".",
       "It uses the data of the Sleep analysis plot, with its filters, and does not depend on the variable and period chosen below it.",
       "A phase without data is empty, not 0, and sleep_min is then that of the other one.",
-      "The first and last day of a recording are usually incomplete, so they have fewer minutes asleep.",
-      "As in the plot, a bin with part of its windows missing counts as a whole bin, and the values assume the mean as Summary function of",
-      "Sleep binning."
+      "data_min_L and data_min_D are the minutes of data of each phase: 720 if it is complete, less in the first and last day of",
+      "most recordings, 0 without data. They count the windows scored (also those filled in because the fly was not tracked).",
+      "As in the plot, a bin with part of its windows missing counts as a whole bin in the minutes asleep, so in a phase with few data they",
+      "can be more than its minutes of data. The minutes asleep assume the mean as Summary function of Sleep binning."
     ),
     row = "One row per fly and day with data",
     from = "Sleep analysis tab"
@@ -457,7 +458,7 @@ export_table <- function(name, data, y = NULL, fun = "mean", groups = character(
     },
     `sleep-scored` = keep(c("id", "t", "asleep")),
     `raw-data` = keep(c("id", "t", "x", "y"), c("id", "t", "x_position", "y_position")),
-    `sleep-summary` = keep(c("id", "day", "sleep_min_L", "sleep_min_D", "sleep_min")),
+    `sleep-summary` = keep(c("id", "day", "sleep_min_L", "sleep_min_D", "sleep_min", "data_min_L", "data_min_D")),
     `sleep-summary-flies` = , `bouts-summary` = keep(c("id", "value"), c("id", column_name(attr(data, "value_label") %||% "value"))),
     `sleep-latency` = keep(c("id", "value", "nights"), c("id", column_name(attr(data, "value_label") %||% "value"), "nights")),
     `periodogram` = {
