@@ -13,10 +13,11 @@ The rethomics packages it uses (with changes made at the Sha Liu lab) are git su
 ```bash
 git clone --recursive -b v3 https://github.com/shaliulab/fslretho
 cd fslretho
-# the version shown in the app (the commit, -dirty if there are uncommitted changes)
-VERSION=$(git rev-parse --short HEAD)
-if [ -n "$(git status --porcelain --ignore-submodules=all --untracked-files=no)" ]; then VERSION=$VERSION-dirty; fi
-docker build --build-arg GIT_COMMIT=$VERSION -t fslretho-v3 .
+# the version shown in the app, and the commit in its tooltip (-dirty if there are uncommitted changes)
+VERSION=$(sed -n 's/^Version: //p' DESCRIPTION)
+COMMIT=$(git rev-parse --short HEAD)
+if [ -n "$(git status --porcelain --ignore-submodules=all --untracked-files=no)" ]; then COMMIT=$COMMIT-dirty; fi
+docker build --build-arg GIT_COMMIT=$COMMIT -t fslretho-v3:$VERSION -t fslretho-v3:latest .
 
 docker run -d --name fslretho-v3 --restart unless-stopped \
   -p 3839:3838 \
@@ -61,6 +62,25 @@ fslretho::main()
 ```
 
 The folders are configured in `/etc/fslretho.conf` and `/etc/scopr.conf` (see `inst/configuration/`).
+
+## Releasing a new version
+
+The version is the `Version` field of `DESCRIPTION`, and it is not written anywhere else by hand: the app shows it
+(top bar and About tab), with the git commit it was built from in the tooltip. Versions are `major.minor.patch`:
+
+* patch (3.2.0 to 3.2.1): only fixes, and nothing new to learn for the users;
+* minor (3.2.1 to 3.3.0): new features or changes, where saved sessions and configuration files still work;
+* major (3.3.0 to 4.0.0): saved sessions, the configuration or the metadata format of before no longer work.
+
+To release:
+
+1. Change `Version` in `DESCRIPTION`, describe the changes at the top of `NEWS.md` under `fslretho <version>`, run the tests
+   and commit both together.
+2. Tag that commit and push: `git tag -a v<version> -m "fslretho <version>"`, then `git push origin v3 v<version>`.
+   A tag is never moved or reused: to fix or withdraw a release, make another one.
+3. Build the Docker image from the tagged commit, tagged with the version, as in [Run with Docker](#run-with-docker).
+   To be able to go back, first tag the image in use: `docker tag fslretho-v3:latest fslretho-v3:rollback-<its version>`.
+4. Restart the container with the new image.
 
 ## Updating a dependency
 

@@ -332,14 +332,17 @@
   width: auto;
 }
 
-/* Version (git commit), right of the dataset name */
-.fsl-commit {
+/* Version, right of the dataset name */
+.fsl-version {
   padding: 15px 10px 0 4px;
 }
-.fsl-commit code {
-  font-size: 11px;
+.fsl-version > span,
+.main-header .navbar .navbar-custom-menu .navbar-nav > li.fsl-version > a {
+  padding: 0;
+  border: 0;
+  font-size: 12px;
+  line-height: 20px;
   color: #777;
-  background: none;
 }
 
 /* Welcome tab: the FSLRetho hex logo, large and faint, behind the boxes.

@@ -1,6 +1,13 @@
-APP_TITLE <- "FSLRetho v3"
 # width of the title area (with the logos) and of the sidebar below it
 SIDEBAR_WIDTH <- 320
+
+#' Version of FSLRetho: the Version field of DESCRIPTION, the only place where it is written
+#' @noRd
+app_version <- function() as.character(utils::packageVersion("fslretho"))
+
+#' Name of the app with its major version, e.g. FSLRetho v3
+#' @noRd
+app_title <- function() paste0("FSLRetho v", sub("\\..*", "", app_version()))
 
 #' Git commit the app was built from (written to /etc/fslretho_commit by the Dockerfile)
 #' @noRd
@@ -10,14 +17,15 @@ app_commit <- function() {
   if (length(commit) == 0 || commit %in% c("", "unknown")) NA_character_ else commit
 }
 
-#' The commit, linked to GitHub unless it was built with uncommitted changes (-dirty)
+#' The version of the app. The commit it was built from is in the tooltip, and the version is linked to it
+#' on GitHub (unless it was built with uncommitted changes, -dirty)
 #' @noRd
-commit_label <- function() {
-  commit <- app_commit()
-  if (is.na(commit)) return(NULL)
-  label <- tags$code(commit, title = "Version of FSLRetho (git commit)")
-  if (grepl("dirty", commit)) return(label)
-  tags$a(label, href = paste0("https://github.com/shaliulab/fslretho/commit/", commit), target = "_blank", rel = "noopener")
+version_label <- function(commit = app_commit()) {
+  label <- paste0("v", app_version())
+  if (is.na(commit)) return(tags$span(label, title = "Version of FSLRetho"))
+  title <- sprintf("Version of FSLRetho (built from git commit %s)", commit)
+  if (grepl("dirty", commit)) return(tags$span(label, title = title))
+  tags$a(label, title = title, href = paste0("https://github.com/shaliulab/fslretho/commit/", commit), target = "_blank", rel = "noopener")
 }
 
 #' Title of the top bar: the FSLRetho, KU Leuven and VIB logos, then the name of the app
@@ -28,7 +36,7 @@ header_title <- function() {
     tags$img(src = "fslretho/static/icons/favicon.png", alt = "FSLRetho", class = "fsl-logo"),
     tags$img(src = "fslretho/static/logos/logo1.png", alt = "KU Leuven", class = "fsl-logo"),
     tags$img(src = "fslretho/static/logos/logo2.png", alt = "VIB", class = "fsl-logo"),
-    APP_TITLE
+    app_title()
   )
 }
 
@@ -53,7 +61,7 @@ get_header <- function() {
             uiOutput("account_name", inline = TRUE)),
     tags$li(class = "dropdown fsl-header-item", actionButton("reload", "", icon = icon("redo"), title = "Link the metadata again and load the same flies")),
     tags$li(class = "dropdown fsl-header-item", div(class = "fsl-dataset-name", textOutput("dataset_name", inline = TRUE))),
-    tags$li(class = "dropdown fsl-header-item fsl-commit", commit_label())
+    tags$li(class = "dropdown fsl-header-item fsl-version", version_label())
   )
 }
 
@@ -111,7 +119,7 @@ get_body <- function() {
 #' @noRd
 ui <- function() {
   shinydashboardPlus::dashboardPage(
-    skin = "black", title = APP_TITLE,
+    skin = "black", title = app_title(),
     header = get_header(), sidebar = get_sidebar(), body = get_body()
   )
 }

@@ -118,9 +118,8 @@ aboutServer <- function(id) {
     function(input, output, session) {
 
       output$versions <- renderUI({
-        commit <- app_commit()
         rows <- list(
-          list("FSLRetho", paste0(as.character(utils::packageVersion("fslretho")), if (!is.na(commit)) paste0(" (commit ", commit, ")"))),
+          list("FSLRetho", version_label()),
           list("R", R.version.string),
           list("Platform", R.version$platform),
           list("Operating system", utils::sessionInfo()$running)

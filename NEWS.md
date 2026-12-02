@@ -1,3 +1,9 @@
+fslretho 3.2.0
+---------------------------------------------------------------------
+
+* The app shows its version number (top bar and About tab) instead of the git commit, which is now in the tooltip of the version. The README describes how versions are numbered and released.
+* Version 3.1.0 was withdrawn before it was deployed. Its search of several remote result folders at the same time is removed: the remote address is chosen in the Load tab, as before. Its other changes, listed below, are released with this version.
+
 fslretho 3.1.0
 ---------------------------------------------------------------------
 

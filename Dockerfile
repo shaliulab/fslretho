@@ -117,7 +117,8 @@ RUN mkdir -p /DAM_data /ethoscope_data /fslretho_data \
     && chown shiny:shiny /DAM_data /ethoscope_data /fslretho_data
 
 
-# version shown in the app: docker build --build-arg GIT_COMMIT=<commit> . (see README)
+# commit the image was built from, in the tooltip of the version shown in the app (the version itself is that of
+# DESCRIPTION): docker build --build-arg GIT_COMMIT=<commit> . (see README)
 # (last, so a new commit does not rebuild the layers above)
 ARG GIT_COMMIT=unknown
 RUN echo "$GIT_COMMIT" > /etc/fslretho_commit
