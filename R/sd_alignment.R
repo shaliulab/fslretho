@@ -208,6 +208,7 @@ describe_alignment <- function(r) {
 #' @noRd
 alignment_table <- function(report) {
   zt <- function(x) if (is.na(x)) "" else sprintf("ZT %.2f", x / 3600)
+  nowrap <- function(x) tags$td(style = "white-space: nowrap;", x)
   tags$table(
     class = "table table-striped table-condensed fsl-sd-alignment",
     tags$thead(tags$tr(lapply(c("Recording", "Flies", "Nights before SD", "SD start", "SD start, aligned", "What was done"), tags$th))),
@@ -215,8 +216,8 @@ alignment_table <- function(report) {
       r <- report[i]
       warn <- nzchar(r$problem) || r$no_sd || r$shift_days < 0 || r$flies_lost > 0
       tags$tr(
-        tags$td(r$recording), tags$td(r$flies), tags$td(if (!is.na(r$nights_before)) r$nights_before),
-        tags$td(zt(r$t_sd)), tags$td(zt(r$t_sd - r$shift_days * SECONDS_PER_DAY)),
+        nowrap(r$recording), tags$td(r$flies), tags$td(if (!is.na(r$nights_before)) r$nights_before),
+        nowrap(zt(r$t_sd)), nowrap(zt(r$t_sd - r$shift_days * SECONDS_PER_DAY)),
         tags$td(class = if (warn) "fsl-warning-text", if (warn) icon("exclamation-triangle"), describe_alignment(r))
       )
     }))
