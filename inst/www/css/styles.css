@@ -10,6 +10,11 @@
   max-height: none !important;
   overflow: visible !important;
 }
+/* in narrow windows the top bar has several rows: the header grows with it (AdminLTE stops at 100 px, and what is
+   left out takes space from the right of the page) */
+.main-header {
+  max-height: none;
+}
 /* shinydashboardPlus wraps the content in a div with width: 80% */
 .navbar .dropdown-menu .menu > div {
   width: auto !important;
@@ -61,73 +66,129 @@
 }
 .fsl-download-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
-  gap: 15px;
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+  gap: 20px;
 }
+/* title, summary and preview have the same height in every card; the button is at the bottom */
 .fsl-download-card {
   background: #fff;
-  border: 1px solid #d2d6de;
   border-top: 3px solid #3c8dbc;
   border-radius: 3px;
-  padding: 12px 15px;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.1);
+  padding: 15px;
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
-.fsl-download-card-head {
+.fsl-download-card h4 {
+  margin: 0 0 4px 0;
+  font-size: 18px;
+}
+.fsl-download-card h4, .fsl-download-card-summary {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fsl-download-card-summary {
+  color: #666;
+  margin-bottom: 12px;
+}
+.fsl-download-card details {
+  margin: 10px 0;
+}
+.fsl-download-card summary {
+  display: list-item;
+  color: #3c8dbc;
+  cursor: pointer;
+}
+.fsl-download-card details p {
+  margin: 8px 0;
+}
+.fsl-download-card details ul {
+  padding-left: 18px;
+  margin: 0;
+}
+.fsl-download-card-foot {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 10px;
+  min-height: 46px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid #f4f4f4;
 }
-.fsl-download-card-head h4 {
-  margin: 0;
-  font-weight: bold;
+.fsl-download-card-foot .btn {
+  flex: none;
+}
+.fsl-download-card-foot .btn, .fsl-download-card-foot .btn:hover, .fsl-download-card-foot .btn:focus {
+  color: #fff;
 }
 .fsl-download-card-from {
   color: #777;
   font-size: 12px;
-  margin: 2px 0 8px 0;
+  min-width: 0;
 }
-.fsl-download-card-facts {
-  padding-left: 18px;
-  margin-bottom: 10px;
+.fsl-unavailable {
+  display: block;
+  color: #a94442;
 }
-/* thumbnail: the header and the first rows of an example, scrolled sideways when wide */
+.fsl-download-card-foot:has(.fsl-unavailable) .btn {
+  opacity: 0.45;
+  pointer-events: none;
+}
+/* preview: the header and the first rows of an example, scrolled sideways when wide */
 .fsl-thumb {
-  margin-top: auto;
+  height: 152px;
   overflow-x: auto;
+  overflow-y: hidden;
   border: 1px solid #e3e3e3;
   border-radius: 3px;
-  background: #fafafa;
+}
+/* always visible in wide tables, to show that there are more columns */
+.fsl-thumb::-webkit-scrollbar {
+  height: 8px;
+}
+.fsl-thumb::-webkit-scrollbar-thumb {
+  background: #c1c7d0;
+  border-radius: 4px;
 }
 .fsl-thumb table {
   border-collapse: collapse;
-  font-family: Menlo, Consolas, monospace;
-  font-size: 11px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   width: 100%;
+}
+.fsl-thumb th, .fsl-thumb td {
+  max-width: 215px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  padding: 5px 10px;
+  border-bottom: 1px solid #f0f0f0;
 }
 .fsl-thumb th {
   background: #ecf0f5;
   border-bottom: 1px solid #d2d6de;
-  padding: 3px 8px;
-  text-align: left;
 }
-.fsl-thumb td {
-  padding: 2px 8px;
-  border-bottom: 1px solid #f0f0f0;
+.fsl-thumb .fsl-num {
+  text-align: right;
 }
-.fsl-thumb .fsl-thumb-more td {
-  color: #aaa;
-  border-bottom: none;
+.fsl-thumb .fsl-thumb-filler {
+  width: 100%;
+  padding: 0;
+}
+.fsl-thumb-files td, .fsl-thumb-files th {
+  max-width: 0;
+}
+.fsl-thumb-files .fa-database {
+  margin-right: 6px;
+  color: #777;
 }
 .fsl-thumb-empty {
   padding: 10px;
   color: #999;
-}
-@media (max-width: 500px) {
-  .fsl-download-cards { grid-template-columns: 1fr; }
 }
 
 /* ---- Right side of the top bar (sessions, reload, dataset name) ---------- */

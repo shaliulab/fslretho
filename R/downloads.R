@@ -15,11 +15,14 @@ DOWNLOADS <- c(
 
 #' Details of every download, shown in the Download datasets tab
 #'
-#' title, description, row (what one row is) and the tab the data comes from (see DOWNLOADS)
+#' title, summary (one line), description, row (what one row is), the tab the data comes from (see DOWNLOADS)
+#' and needs (what to do to get it, shown while it is not available)
 #' @noRd
 DOWNLOAD_DETAILS <- list(
   dbfiles = list(
     title = "Raw data files (.zip)",
+    summary = "The original recordings of the loaded flies",
+    needs = "Load data first",
     description = paste(
       "The original recordings of the loaded flies, as the machines wrote them: one SQLite database (.db) per ethoscope",
       "recording, or the DAM monitor files (.txt). Use them to analyse the data again outside FSLRetho, e.g. with the",
@@ -30,6 +33,8 @@ DOWNLOAD_DETAILS <- list(
   ),
   `sleep-binned` = list(
     title = "Sleep (binned)",
+    summary = "Sleep and activity of every fly in time bins",
+    needs = "Open the Sleep analysis tab first",
     description = paste(
       "Sleep and activity of every fly in time bins: the data of the first plot of the Sleep analysis tab, with its filters.",
       "The variable on the Y axis comes first, then fraction of time asleep, sleep_min (minutes asleep in the bin),",
@@ -42,6 +47,8 @@ DOWNLOAD_DETAILS <- list(
   ),
   `sleep-binned-average` = list(
     title = "Sleep (binned, average of flies)",
+    summary = "Mean, SD and SEM of the flies in time bins",
+    needs = "Open the Sleep analysis tab first",
     description = paste(
       "The average of all flies in every time bin, for each group of the first plot of the Sleep analysis tab: the variable",
       "on its Y axis in the Sleep (binned) file, averaged over the flies (every fly weighs the same).",
@@ -54,6 +61,8 @@ DOWNLOAD_DETAILS <- list(
   ),
   `sleep-scored` = list(
     title = "Sleep (scored)",
+    summary = "Asleep or not, in every time window",
+    needs = "Load data first",
     description = paste(
       "Whether every fly was asleep in every time window, before binning: the scoring itself, with the",
       "Scoring parameters of the top bar. The largest table: use it to bin or score the data your own way."
@@ -63,6 +72,8 @@ DOWNLOAD_DETAILS <- list(
   ),
   `raw-data` = list(
     title = "Raw data",
+    summary = "Position of one fly in its tube, frame by frame",
+    needs = "Plot a fly in the Raw tab first",
     description = paste(
       "The tracking of the fly last plotted in the Raw tab: the position of the fly in its tube in every frame kept,",
       "relative to the size of the tube (x along the tube). The ethoscope frame rate is not constant, so the time",
@@ -73,6 +84,8 @@ DOWNLOAD_DETAILS <- list(
   ),
   bouts = list(
     title = "Sleep bouts",
+    summary = "Mean duration of the sleep bouts in time bins",
+    needs = "Open the Bout analysis tab first",
     description = paste(
       "The data of the Bout analysis plot, with its filters: the mean duration (in seconds) of the sleep bouts",
       "starting in every bin. Bins in which no bout starts have no row."
@@ -82,6 +95,8 @@ DOWNLOAD_DETAILS <- list(
   ),
   `sleep-summary` = list(
     title = "Sleep summary",
+    summary = "One value of sleep per fly",
+    needs = "Open the Sleep analysis tab first",
     description = paste(
       "One value per fly, as in the bar plot below the Sleep analysis plot: the variable and the period chosen there",
       "(e.g. minutes of sleep over the whole period shown, per day, or in the light or dark phase).",
@@ -92,6 +107,8 @@ DOWNLOAD_DETAILS <- list(
   ),
   `bouts-summary` = list(
     title = "Sleep bouts summary",
+    summary = "Mean sleep bout duration of every fly",
+    needs = "Open the Bout analysis tab first",
     description = paste(
       "One value per fly, as in the bar plot below the Bout analysis plot: the mean duration of the sleep bouts,",
       "in minutes, over the period chosen there."
@@ -101,6 +118,8 @@ DOWNLOAD_DETAILS <- list(
   ),
   `sleep-latency` = list(
     title = "Sleep latency",
+    summary = "Minutes from lights off to sleep",
+    needs = "Open the Sleep analysis tab first",
     description = paste(
       "Minutes from lights off (ZT12) to the first sleep bout (or to the longest one, as chosen in the Sleep latency card),",
       "averaged over the nights shown in the Sleep analysis plot. nights is the number of nights averaged."
@@ -110,6 +129,8 @@ DOWNLOAD_DETAILS <- list(
   ),
   periodogram = list(
     title = "Periodogram",
+    summary = "Power of the rhythm at every period",
+    needs = "Press Run in the Period analysis tab first",
     description = paste(
       "The power of the rhythm of every fly at every period tested (period_h, in hours), from the Period analysis tab:",
       "press Run there first. The periods tested and the step between them depend on the algorithm and the period range."
@@ -119,6 +140,8 @@ DOWNLOAD_DETAILS <- list(
   ),
   spectrogram = list(
     title = "Spectrogram",
+    summary = "Power of every period over time",
+    needs = "Press Run in the Period analysis tab first",
     description = paste(
       "The power of every period (period_h, in hours) over time, for every fly, from the Period analysis tab:",
       "press Run there first. A large table: one row per fly, time and period."
@@ -172,18 +195,42 @@ example_sampling <- function(example) {
   NULL
 }
 
+#' Rows of the example shown in each card: the same in all of them, so that the cards are equally tall
+#' @noRd
+EXAMPLE_ROWS <- 4
+
+#' Format a column of an example to be shown: numbers with the same decimals in all the rows
+#'
+#' Only for the preview: the file downloaded is not rounded
+#' @param x character, as read by read_download_example
+#' @return list with text and numeric (is it a column of numbers?)
+#' @noRd
+preview_column <- function(x) {
+  empty <- is.na(x) | !nzchar(x)
+  n <- suppressWarnings(as.numeric(x))
+  if (all(empty) || anyNA(n[!empty])) return(list(text = ifelse(empty, "", x), numeric = all(empty)))
+  top <- max(abs(n[!empty]))
+  digits <- if (all(n[!empty] == round(n[!empty]))) 0 else if (top >= 100) 1 else if (top >= 1) 2 else 3
+  list(text = ifelse(empty, "", formatC(n, format = "f", digits = digits)), numeric = TRUE)
+}
+
 #' Thumbnail of a download: the header and the first rows of its example
+#'
+#' Wide tables scroll inside the card. Long names are cut, and shown whole in a tooltip. The last column is empty: it takes
+#' the space left, so that the others stay together
 #' @noRd
 example_thumbnail <- function(example) {
   if (is.null(example)) return(div(class = "fsl-thumb fsl-thumb-empty", "No example available."))
+  columns <- lapply(utils::head(example, EXAMPLE_ROWS), preview_column)
+  cell <- function(tag, text, numeric) tag(class = if (numeric) "fsl-num", title = if (nzchar(text)) text, text)
+  filler <- function(tag) tag(class = "fsl-thumb-filler")
   div(
-    class = "fsl-thumb",
+    class = "fsl-thumb", tabindex = "0",
     tags$table(
-      tags$thead(tags$tr(lapply(names(example), tags$th))),
-      tags$tbody(
-        lapply(seq_len(nrow(example)), function(i) tags$tr(lapply(example[i], function(v) tags$td(v)))),
-        tags$tr(class = "fsl-thumb-more", lapply(names(example), function(x) tags$td("\u22ee")))
-      )
+      tags$thead(tags$tr(lapply(names(columns), function(x) cell(tags$th, x, columns[[x]]$numeric)), filler(tags$th))),
+      tags$tbody(lapply(seq_len(min(nrow(example), EXAMPLE_ROWS)), function(i) {
+        tags$tr(lapply(unname(columns), function(x) cell(tags$td, x$text[i], x$numeric)), filler(tags$td))
+      }))
     )
   )
 }
@@ -191,14 +238,12 @@ example_thumbnail <- function(example) {
 #' Thumbnail of the raw data files: what the .zip contains
 #' @noRd
 rawfiles_thumbnail <- function() {
+  files <- c("2026-11-19_17-31-39_045aad42625f433eb4bd2b44f811738e.db", "2026-11-19_17-32-10_046aad42625f433eb4bd2b44f811738e.db")
   div(
-    class = "fsl-thumb fsl-thumb-files",
+    class = "fsl-thumb fsl-thumb-files", tabindex = "0",
     tags$table(
       tags$thead(tags$tr(tags$th("dataset-rawfiles.zip"))),
-      tags$tbody(
-        tags$tr(tags$td(icon("database"), " 2026-11-19_17-31-39_045aad42625f433eb4bd2b44f811738e.db")),
-        tags$tr(class = "fsl-thumb-more", tags$td("\u22ee"))
-      )
+      tags$tbody(lapply(files, function(f) tags$tr(tags$td(title = f, icon("database"), f))))
     )
   )
 }
@@ -223,28 +268,34 @@ downloadCardsUI <- function(id) {
     d <- DOWNLOAD_DETAILS[[name]]
     div(
       class = "fsl-download-card",
+      tags$h4(d$title, title = d$title),
+      tags$p(class = "fsl-download-card-summary", title = d$summary, d$summary),
+      thumbnail,
+      tags$details(
+        tags$summary("Details"),
+        tags$p(d$description),
+        tags$ul(
+          tags$li(tags$b("Rows: "), d$row),
+          if (!is.null(sampling)) tags$li(tags$b("In the example: "), sampling)
+        )
+      ),
       div(
-        class = "fsl-download-card-head",
-        tags$h4(d$title),
+        class = "fsl-download-card-foot",
+        div(
+          class = "fsl-download-card-from",
+          tags$span(icon("map-marker-alt"), d$from),
+          uiOutput(ns(paste0("state_", name)), inline = TRUE)
+        ),
         downloadButton(ns(paste0("card_", name)), button_label, class = "btn-primary btn-sm")
-      ),
-      tags$p(class = "fsl-download-card-from", icon("map-marker-alt"), d$from),
-      tags$p(d$description),
-      tags$ul(
-        class = "fsl-download-card-facts",
-        tags$li(tags$b("Rows: "), d$row),
-        if (!is.null(sampling)) tags$li(tags$b("In the example: "), sampling)
-      ),
-      thumbnail
+      )
     )
   }
   tagList(
     tags$p(
       class = "fsl-download-intro",
       "Every table is computed from the data loaded and the settings of the tab it comes from, and downloaded as .csv. ",
-      "Load data and open that tab first. Time series have the fly (id), or the groups averaged, and the time (t, in seconds since ZT0); ",
-      "the examples below come from an ethoscope experiment, analysed with the default settings. ",
-      "The same files are in the Download datasets menu of the top bar."
+      "Time is t, in seconds since ZT0. The tables below are examples from another experiment, with rounded numbers: ",
+      "the files have all the rows and decimals. The same files are in the Download datasets menu of the top bar."
     ),
     div(
       class = "fsl-download-cards",
@@ -412,10 +463,20 @@ downloadsServer <- function(id, datasets, loaded, plot_y = list(), summary_fun =
           }
         )
       }
+      # shown in the card while there is nothing to download (its button is then disabled by the style sheet)
+      card_state <- function(name) {
+        rv <- if (name == "dbfiles") loaded else datasets[[name]]
+        renderUI({
+          if (is.null(loaded$data)) return(tags$span(class = "fsl-unavailable", "Load data first"))
+          if (is.null(rv$data) || nrow(rv$data) == 0) tags$span(class = "fsl-unavailable", DOWNLOAD_DETAILS[[name]]$needs)
+        })
+      }
       for (name in names(DOWNLOADS)) {
         output[[name]] <- csv_handler(name)
         output[[paste0("card_", name)]] <- csv_handler(name)
+        output[[paste0("state_", name)]] <- card_state(name)
       }
+      output$state_dbfiles <- card_state("dbfiles")
 
       zip_handler <- function() downloadHandler(
         filename = function() paste0(dataset_basename(loaded$name), "-rawfiles.zip"),

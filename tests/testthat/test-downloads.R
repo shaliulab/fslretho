@@ -109,7 +109,7 @@ test_that("the groups averaged are those of the plot", {
 
 test_that("every download has details and an example table", {
   expect_setequal(names(DOWNLOAD_DETAILS), c("dbfiles", names(DOWNLOADS)))
-  for (d in DOWNLOAD_DETAILS) expect_true(all(c("title", "description", "row", "from") %in% names(d)))
+  for (d in DOWNLOAD_DETAILS) expect_true(all(c("title", "summary", "needs", "description", "row", "from") %in% names(d)))
   dir <- file.path(testthat::test_path(), "..", "..", "inst", "download_examples")
   if (!dir.exists(dir)) dir <- download_examples_dir()
   for (name in names(DOWNLOADS)) {
@@ -127,4 +127,58 @@ test_that("the sampling of an example is shown in words", {
   expect_equal(example_sampling(data.table::data.table(id = "a", t = c("0", "30", "70"))), "t every ~35 s")
   expect_equal(example_sampling(data.table::data.table(id = "a", period_h = c("16", "16.1", "16.2"))), "period every 6 min")
   expect_null(example_sampling(data.table::data.table(id = c("a", "b"), value = c("1", "2"))))
+})
+
+test_that("every dataset has a card with a working download, and so does the menu", {
+  d <- data.table::data.table(id = "a", t = c(0, 1800), asleep = c(0.123456789, 0.4), x = 1, y = 2, duration = 60, interval = "default",
+                              period = 3600, power = 1, value = 5, nights = 1)
+  datasets <- lapply(stats::setNames(names(DOWNLOADS), names(DOWNLOADS)), function(x) reactiveValues(data = d, name = "my.csv"))
+  cards <- as.character(downloadCardsUI("downloads"))
+  menu <- as.character(downloadsUI("downloads"))
+  for (name in names(DOWNLOAD_DETAILS)) {
+    expect_match(cards, sprintf('id="downloads-card_%s"', name), fixed = TRUE)
+    expect_match(cards, sprintf('id="downloads-state_%s"', name), fixed = TRUE)
+    expect_match(menu, sprintf('id="downloads-%s"', name), fixed = TRUE)
+  }
+  expect_equal(lengths(gregexpr('class="fsl-download-card"', cards, fixed = TRUE)), length(DOWNLOAD_DETAILS))
+
+  testServer(downloadsServer, args = list(datasets = datasets, loaded = reactiveValues(data = d, name = "my.csv")), {
+    for (name in names(DOWNLOADS)) {
+      from_card <- output[[paste0("card_", name)]]
+      expect_equal(basename(from_card), paste0(dataset_basename("my.csv"), "-", name, ".csv"))
+      # the file is the table, not the preview
+      expected <- tempfile()
+      data.table::fwrite(export_table(name, d), expected)
+      expect_equal(readLines(from_card), readLines(expected), info = name)
+      expect_equal(readLines(output[[name]]), readLines(expected), info = name)
+      expect_false(grepl("fsl-unavailable", paste(output[[paste0("state_", name)]]$html, collapse = "")), info = name)
+    }
+  })
+})
+
+test_that("the cards say what to do when a dataset is not available", {
+  empty <- lapply(stats::setNames(names(DOWNLOADS), names(DOWNLOADS)), function(x) reactiveValues(data = NULL, name = NULL))
+  loaded <- reactiveValues(data = NULL, name = NULL)
+  testServer(downloadsServer, args = list(datasets = empty, loaded = loaded), {
+    for (name in names(DOWNLOAD_DETAILS)) expect_match(output[[paste0("state_", name)]]$html, "Load data first", info = name)
+    loaded$data <- data.table::data.table(id = "a")
+    session$flushReact()
+    expect_match(output$state_periodogram$html, "Press Run in the Period analysis tab first")
+    expect_false(grepl("fsl-unavailable", paste(output$state_dbfiles$html, collapse = "")))
+  })
+})
+
+test_that("the numbers of the preview are rounded and aligned", {
+  expect_equal(preview_column(c("0", "0.1736", "")), list(text = c("0.000", "0.174", ""), numeric = TRUE))
+  expect_equal(preview_column(c("34299.83", "34339.8"))$text, c("34299.8", "34339.8"))
+  expect_equal(preview_column(c("0", "34200"))$text, c("0", "34200"))
+  expect_equal(preview_column(c("TRUE", "FALSE")), list(text = c("TRUE", "FALSE"), numeric = FALSE))
+  html <- as.character(example_thumbnail(data.table::data.table(id = "a", a_long_name = "1.23456")))
+  expect_match(html, 'class="fsl-num" title="a_long_name"', fixed = TRUE)
+  expect_match(html, ">1.23<", fixed = TRUE)
+  # every preview has the same number of rows
+  for (name in names(DOWNLOADS)) {
+    rows <- gregexpr("<tr>", as.character(example_thumbnail(read_download_example(name))), fixed = TRUE)
+    expect_equal(lengths(rows), 1 + EXAMPLE_ROWS, info = name)
+  }
 })
