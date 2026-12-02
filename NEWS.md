@@ -1,3 +1,10 @@
+fslretho 3.4.0
+---------------------------------------------------------------------
+
+* The reproducibility script runs to the end: it stopped with an error before writing binned_dataset.csv and plot.png. binned_dataset.csv has the same bins and values as the Sleep (binned) download, also when the SD is scored with its own parameters, followed by the metadata of each fly.
+* Different scoring parameters during the SD: the windows of the SD were repeated in the data, so the minutes of sleep (sleep_min) were doubled in the bins of the SD, and the windows of the SD weighed twice in the bins across its start or end. Load the data again to correct a saved session.
+* Sleep binning with the median no longer stops with an error.
+
 fslretho 3.3.0
 ---------------------------------------------------------------------
 

@@ -89,12 +89,18 @@ reproducibility_script <- function(dataset_name, params) {
     )
     ),
     "",
-    "## ---- Fraction of time asleep in each bin",
-    "binned <- behavr::bin_apply_all(",
-    "  dt, y = 'asleep', x = 't',",
-    sprintf("  x_bin_length = behavr::mins(%s),", fmt(params$summary_time_window)),
-    sprintf("  FUN = %s", c(mean = "mean", median = "stats::median", max = "max", min = "min")[[params$summary_FUN]]),
-    ")",
+    "## ---- Sleep in each bin: the same as Sleep (binned) in the Download datasets tab of the app",
+    "# if the SD has its own scoring parameters, its bins have one value per interval (default / sd)",
+    "if (!'interval' %in% names(dt)) dt[, interval := 'default']",
+    sprintf("bin_length <- behavr::mins(%s)", fmt(params$summary_time_window)),
+    sprintf(
+      "binned <- as.data.table(dt)[, .(asleep = %s(as.numeric(asleep))), by = .(id, interval, t = floor(t / bin_length) * bin_length)]",
+      c(mean = "mean", median = "stats::median", max = "max", min = "min")[[params$summary_FUN]]
+    ),
+    "setkey(binned, id)",
+    "# file_info is a list column, which cannot be written to a .csv: keep only the path of the file",
+    "flies <- behavr::meta(behavr::simplify_behavr(dt, meta = TRUE))",
+    "behavr::setbehavr(binned, flies)",
     "",
     "## ---- Plot",
     "gg <- ggplot(behavr::rejoin(binned), aes(x = t, y = asleep)) +",
@@ -104,7 +110,12 @@ reproducibility_script <- function(dataset_name, params) {
     "  facet_wrap('id')",
     "print(gg)",
     "",
-    "data.table::fwrite(behavr::rejoin(binned), 'binned_dataset.csv')",
+    "# one row per fly and bin, followed by the metadata of the fly",
+    "out <- behavr::rejoin(binned)",
+    sprintf("setnames(out, 'asleep', '%s')", binned_column_name("asleep", params$summary_FUN)),
+    sprintf("setcolorder(out, c('id', 't', '%s', 'interval'))", binned_column_name("asleep", params$summary_FUN)),
+    "setorderv(out, c('id', 't', 'interval'))",
+    "data.table::fwrite(out, 'binned_dataset.csv')",
     "ggplot2::ggsave('plot.png', gg, height = 10, width = 20)"
   )
   paste(lines, collapse = "\n")
