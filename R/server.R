@@ -72,6 +72,7 @@ server <- function(input, output, session) {
     "downloads",
     datasets = list(
       `sleep-binned` = sleep_plot,
+      `sleep-binned-average` = sleep_plot,
       `sleep-scored` = loaded_data,
       `raw-data` = raw_data,
       `bouts` = bout_plot,
@@ -82,11 +83,13 @@ server <- function(input, output, session) {
       `spectrogram` = rhythm$spectrogram
     ),
     loaded = loaded_data,
-    plot_y = list(`sleep-binned` = sleep_y, `bouts` = bout_y),
+    plot_y = list(`sleep-binned` = sleep_y, `sleep-binned-average` = sleep_y, `bouts` = bout_y),
     summary_fun = list(
       `sleep-binned` = reactive(input[["sleepBin-summary_FUN"]]),
+      `sleep-binned-average` = reactive(input[["sleepBin-summary_FUN"]]),
       `bouts` = reactive(input[["boutBin-summary_FUN"]])
     ),
+    plot_target = list(`sleep-binned-average` = reactive(input[["sleepPlot-esquisse-dragvars"]]$target)),
     parent_session = session
   )
 

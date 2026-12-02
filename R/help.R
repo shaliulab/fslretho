@@ -294,12 +294,17 @@ help_other <- function() {
         "(n_inactive, n_active), interactions, moving, activity, max_velocity, is_interpolated (windows without data,",
         "filled in) and sd_on, those in the data."
       )),
+      list("Sleep (binned, average of flies)", paste(
+        "The average of the flies in each bin of the file above, for the plotted variable: the mean (every fly weighs the same),",
+        "n_flies (flies with data in the bin), sd and sem. One row per bin and group: the metadata columns, day or phase used in the",
+        "plot as color, fill, group, facet... Without any, the average of all flies."
+      )),
       list("Sleep bouts", "The data of the Bout analysis plot, with its filters."),
       list("Summaries", "One row per fly, as in the plots at the bottom of the Sleep and Bout tabs."),
       list("Raw data", "The raw data of the fly last plotted in the Raw tab."),
       list("Periodogram / Spectrogram", "The results of the Period analysis tab.")
     )),
-    tags$p("Each file has the fly (id), the time (t, in seconds since ZT0) for time series, and the value, with a name saying what it is, e.g. fraction_of_time_asleep or sleep_per_day_min."),
+    tags$p("Each file has the fly (id; the groups in the average of flies), the time (t, in seconds since ZT0) for time series, and the value, with a name saying what it is, e.g. fraction_of_time_asleep or sleep_per_day_min."),
     tags$h4("Sessions"),
     tags$p(
       "The Sessions menu (top bar) saves the loaded dataset on the server under the name you type, and opens ",

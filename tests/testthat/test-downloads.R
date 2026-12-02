@@ -36,6 +36,77 @@ test_that("downloads have id, t and a descriptive value column", {
   expect_false("period_h" %in% names(pg))
 })
 
+test_that("the average of flies is that of the binned file", {
+  set.seed(1)
+  binned <- data.table::CJ(id = letters[1:5], t = seq(0, 5) * 1800)
+  binned[, `:=`(asleep = runif(.N), p_wake = runif(.N), interval = "default", genotype = ifelse(id %in% c("a", "b", "c"), "wt", "mut"),
+                sex = ifelse(id %in% c("a", "d"), "f", "m"), sd_on = FALSE)]
+  # missing bins (no row), and bins without a value
+  binned <- binned[!(id == "a" & t == 1800) & !(id %in% c("d", "e") & t == 3600)]
+  binned[id == "b" & t == 0, asleep := NA]
+
+  # computed by hand from the file that already existed
+  by_hand <- function(groups = NULL) {
+    path <- tempfile(fileext = ".csv")
+    data.table::fwrite(export_table("sleep-binned", binned, y = "asleep"), path)
+    f <- as.data.frame(data.table::fread(path))
+    f$group <- if (is.null(groups)) "all" else do.call(paste, as.list(as.data.frame(binned)[match(f$id, binned$id), groups, drop = FALSE]))
+    f <- f[!is.na(f$fraction_of_time_asleep), ]
+    parts <- split(f$fraction_of_time_asleep, paste(f$group, f$t))
+    data.frame(key = names(parts), mean = sapply(parts, mean), n = lengths(parts), sd = sapply(parts, sd),
+               sem = sapply(parts, function(x) sd(x) / sqrt(length(x))), row.names = NULL)
+  }
+  check <- function(out, groups = NULL) {
+    h <- by_hand(groups)
+    key <- paste(if (is.null(groups)) "all" else do.call(paste, as.list(out[, groups, with = FALSE])), out$t)
+    expect_setequal(key, h$key)
+    h <- h[match(key, h$key), ]
+    expect_equal(out$fraction_of_time_asleep, h$mean)
+    expect_equal(out$n_flies, h$n)
+    expect_equal(out$sd, h$sd)
+    expect_equal(out$sem, h$sem)
+  }
+
+  all <- export_table("sleep-binned-average", binned, y = "asleep")
+  expect_equal(names(all), c("t", "interval", "fraction_of_time_asleep", "n_flies", "sd", "sem"))
+  expect_equal(all$n_flies, c(4, 4, 3, 5, 5, 5))
+  check(all)
+  by_genotype <- export_table("sleep-binned-average", binned, y = "asleep", groups = "genotype")
+  expect_equal(names(by_genotype)[1:2], c("genotype", "t"))
+  # no row for a bin without flies of the group
+  expect_equal(nrow(by_genotype), 11)
+  check(by_genotype, "genotype")
+  check(export_table("sleep-binned-average", binned, y = "asleep", groups = c("genotype", "sex")), c("genotype", "sex"))
+
+  # one fly: sd and sem are empty in the file
+  path <- tempfile(fileext = ".csv")
+  data.table::fwrite(export_table("sleep-binned-average", binned[id == "c"], y = "asleep"), path)
+  expect_match(readLines(path)[2], "^0,default,[0-9.]+,1,,$")
+  # a bin without any value
+  out <- export_table("sleep-binned-average", binned[id == "b"], y = "asleep")
+  expect_equal(out$n_flies, c(0, 1, 1, 1, 1, 1))
+  expect_true(is.na(out$fraction_of_time_asleep[1]) && !is.nan(out$fraction_of_time_asleep[1]))
+  # the plotted variable, with the name of the binned file
+  expect_equal(names(export_table("sleep-binned-average", binned, y = "asleep", fun = "median"))[3], "median_asleep")
+  expect_equal(export_table("sleep-binned-average", binned, y = "p_wake")$p_wake, binned[order(t), mean(p_wake), by = t]$V1)
+  # a bin across the start of the SD has one row per interval, as the binned file
+  two <- rbind(binned, data.table::copy(binned)[t == 0][, interval := "sd"])
+  expect_equal(nrow(export_table("sleep-binned-average", two, y = "asleep")), 7)
+  # a metadata column with the name of a result
+  expect_equal(names(export_table("sleep-binned-average", data.table::copy(binned)[, sd := sex], y = "asleep", groups = "sd")),
+               c("sd", "t", "interval", "fraction_of_time_asleep", "n_flies", "sd.1", "sem"))
+})
+
+test_that("the groups averaged are those of the plot", {
+  data <- data.table::data.table(id = "a", t = 0, asleep = 1, p_wake = 1, genotype = "wt", sex = "f", phase = "L")
+  expect_equal(plot_groups(NULL, data), character(0))
+  expect_equal(plot_groups(list(xvar = "t", yvar = "asleep", fill = NULL), data), character(0))
+  expect_equal(plot_groups(list(xvar = "t", yvar = "asleep", color = "genotype", fill = "genotype", facet = list("sex", "phase")), data),
+               c("genotype", "sex", "phase"))
+  # measured variables, and columns of another dataset, are not groups
+  expect_equal(plot_groups(list(yvar = "asleep", color = "p_wake", size = "t", facet_row = "line"), data), character(0))
+})
+
 test_that("every download has details and an example table", {
   expect_setequal(names(DOWNLOAD_DETAILS), c("dbfiles", names(DOWNLOADS)))
   for (d in DOWNLOAD_DETAILS) expect_true(all(c("title", "description", "row", "from") %in% names(d)))
@@ -45,7 +116,7 @@ test_that("every download has details and an example table", {
     example <- read_download_example(name, dir)
     expect_false(is.null(example), info = name)
     # the example has the columns of the download
-    expect_equal(names(example)[1], "id", info = name)
+    expect_equal(names(example)[1], if (name == "sleep-binned-average") "t" else "id", info = name)
   }
   expect_null(read_download_example("not-a-download", dir))
 })

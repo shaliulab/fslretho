@@ -2,7 +2,7 @@
 #
 # Loads a real experiment with the app's own functions, with the default parameters of the app
 # (scoring, 30 min bins with the mean, periodogram and spectrogram between 16 and 32 h),
-# and keeps the first rows of the first fly of every download.
+# and keeps the first rows of the first fly (or of the average of the flies) of every download.
 # Run it inside the Docker image, with this repository mounted at /src:
 #   docker run --rm -v $PWD:/src -v /path/to/metadata.csv:/tmp/metadata.csv \
 #     -v /ethoscope_data/results:/ethoscope_data/results -v /ethoscope_data/cache:/ethoscope_data/cache \
@@ -44,17 +44,17 @@ spectrogram <- compute_rhythm("Spectrogram", sleep_binned, "asleep", "Continuous
 raw <- load_raw_fly(meta[id == first_fly], c(0, 7 * 24), 100)
 
 datasets <- list(
-  `sleep-binned` = sleep_binned, `sleep-scored` = scored, `raw-data` = raw, `bouts` = bouts,
+  `sleep-binned` = sleep_binned, `sleep-binned-average` = sleep_binned, `sleep-scored` = scored, `raw-data` = raw, `bouts` = bouts,
   `sleep-summary` = sleep_summary, `bouts-summary` = bouts_summary, `sleep-latency` = latency,
   `periodogram` = periodogram, `spectrogram` = spectrogram
 )
-y <- list(`sleep-binned` = "asleep", `bouts` = "duration")
+y <- list(`sleep-binned` = "asleep", `sleep-binned-average` = "asleep", `bouts` = "duration")
 
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 for (name in names(DOWNLOADS)) {
   d <- export_table(name, datasets[[name]], y[[name]], "mean")
   # time series: the first rows of one fly, so the time between rows can be seen
-  if ("t" %in% names(d)) d <- d[as.character(id) == as.character(d$id[1])]
+  if (all(c("id", "t") %in% names(d))) d <- d[as.character(id) == as.character(d$id[1])]
   total <- nrow(export_table(name, datasets[[name]], y[[name]], "mean"))
   d <- head(d, N_ROWS)
   # 4 significant digits, but the time keeps its resolution (raw data: fractions of a second)

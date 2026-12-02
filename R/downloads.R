@@ -2,6 +2,7 @@
 #' @noRd
 DOWNLOADS <- c(
   `sleep-binned` = "Sleep (binned, as plotted)",
+  `sleep-binned-average` = "Sleep (binned, average of flies)",
   `sleep-scored` = "Sleep (scored, one row per window)",
   `raw-data` = "Raw data (Raw tab)",
   `bouts` = "Sleep bouts (as plotted)",
@@ -37,6 +38,18 @@ DOWNLOAD_DETAILS <- list(
       "interval is sd for the bins of an SD scored with its own parameters."
     ),
     row = "One row per fly and bin (Sleep binning: 30 min by default); t is the start of the bin",
+    from = "Sleep analysis tab"
+  ),
+  `sleep-binned-average` = list(
+    title = "Sleep (binned, average of flies)",
+    description = paste(
+      "The average of all flies in every time bin, for each group of the first plot of the Sleep analysis tab: the variable",
+      "on its Y axis in the Sleep (binned) file, averaged over the flies (every fly weighs the same).",
+      "The groups are the metadata columns, day or phase used in the plot as color, fill, group, facet...: without any, it is one average of",
+      "all flies. n_flies is the number of flies with data in the bin; sd (standard deviation) and sem (standard error) are",
+      "those of the flies, empty if there is only one. interval is as in Sleep (binned)."
+    ),
+    row = "One row per group and bin (Sleep binning: 30 min by default); t is the start of the bin",
     from = "Sleep analysis tab"
   ),
   `sleep-scored` = list(
@@ -143,7 +156,7 @@ format_seconds <- function(s) {
 #' @noRd
 example_sampling <- function(example) {
   if (is.null(example) || nrow(example) < 2) return(NULL)
-  d <- example[id == id[1]]
+  d <- if ("id" %in% names(example)) example[id == id[1]] else example
   step <- function(x) {
     x <- sort(unique(as.numeric(x)))
     if (length(x) < 2) return(NA)
@@ -229,7 +242,7 @@ downloadCardsUI <- function(id) {
     tags$p(
       class = "fsl-download-intro",
       "Every table is computed from the data loaded and the settings of the tab it comes from, and downloaded as .csv. ",
-      "Load data and open that tab first. Time series have the fly (id) and the time (t, in seconds since ZT0); ",
+      "Load data and open that tab first. Time series have the fly (id), or the groups averaged, and the time (t, in seconds since ZT0); ",
       "the examples below come from an ethoscope experiment, analysed with the default settings. ",
       "The same files are in the Download datasets menu of the top bar."
     ),
@@ -277,13 +290,50 @@ column_name <- function(label) {
   gsub("^_+|_+$", "", gsub("[^a-z0-9]+", "_", tolower(label)))
 }
 
+#' Groups of flies of a plot: the columns used as color, fill, facet... that are not measured
+#' @param target variables on each element of the plot, as given by esquisse (dragvars)
+#' @param data the data plotted
+#' @noRd
+plot_groups <- function(target, data) {
+  vars <- unlist(target[setdiff(names(target), c("xvar", "yvar"))], use.names = FALSE)
+  measured <- c("t", "pareto", Y_VARS, SLEEP_BINNED_VARS)
+  setdiff(intersect(unique(as.character(vars)), names(data)), measured)
+}
+
+#' Average of the flies in each bin, for each group
+#' @param d binned data of each fly
+#' @param y variable averaged
+#' @param groups columns with the groups
+#' @return data.table with the groups, t, interval (if in d), the mean of y with the same name as in the binned
+#' download, n_flies (flies with a value in the bin), sd and sem (NA with less than 2 flies)
+#' @noRd
+average_flies <- function(d, y, groups = character(0), fun = "mean") {
+  if (is.null(y) || !y %in% names(d) || !(is.numeric(d[[y]]) || is.logical(d[[y]]))) {
+    y <- intersect(SLEEP_BINNED_VARS, names(d))[1]
+  }
+  by <- unique(c(groups, "t", intersect("interval", names(d))))
+  value <- as.numeric(d[[y]])
+  out <- d[, {
+    v <- value[.I]
+    v <- v[!is.na(v)]
+    n <- length(v)
+    s <- if (n > 1) stats::sd(v) else NA_real_
+    list(mean = if (n > 0) mean(v) else NA_real_, n_flies = n, sd = s, sem = s / sqrt(n))
+  }, by = by]
+  # column numbers and not names: a column of the metadata could have one of these names
+  data.table::setorderv(out, names(out)[seq_along(by)])
+  data.table::setnames(out, make.unique(c(by, binned_column_name(y, fun), "n_flies", "sd", "sem")))
+  out[]
+}
+
 #' The columns of each download: id, t for time series, and the value with a descriptive name
 #' @param name one of names(DOWNLOADS)
 #' @param y variable on the Y axis of the plot the dataset comes from (binned data)
 #' @param fun summary function of the binning
+#' @param groups groups of flies to average (see plot_groups)
 #' @return data.table
 #' @noRd
-export_table <- function(name, data, y = NULL, fun = "mean") {
+export_table <- function(name, data, y = NULL, fun = "mean", groups = character(0)) {
   # a copy: the dataset is still used by the app
   d <- data.table::copy(data.table::as.data.table(data))
   keep <- function(cols, new_names = cols) {
@@ -302,6 +352,7 @@ export_table <- function(name, data, y = NULL, fun = "mean") {
       cols <- c("id", "t", vars[1], "interval", vars[-1])
       keep(cols, c("id", "t", new_names[1], "interval", new_names[-1]))
     },
+    `sleep-binned-average` = average_flies(d, y, groups, fun),
     `bouts` = {
       if (is.null(y) || !y %in% names(d)) y <- "duration"
       keep(c("id", "t", y), c("id", "t", binned_column_name(y, fun)))
@@ -326,9 +377,10 @@ export_table <- function(name, data, y = NULL, fun = "mean") {
 #' @param loaded the loaded dataset, whose .db files can be downloaded
 #' @param plot_y named list of reactives: variable on the Y axis of the plot of a dataset
 #' @param summary_fun named list of reactives: summary function used to bin a dataset
+#' @param plot_target named list of reactives: variables on the elements of the plot of a dataset (see plot_groups)
 #' @param parent_session session of the app, to open the Download datasets tab from the menu
 #' @noRd
-downloadsServer <- function(id, datasets, loaded, plot_y = list(), summary_fun = list(), parent_session = NULL) {
+downloadsServer <- function(id, datasets, loaded, plot_y = list(), summary_fun = list(), plot_target = list(), parent_session = NULL) {
   moduleServer(
     id,
     function(input, output, session) {
@@ -355,7 +407,8 @@ downloadsServer <- function(id, datasets, loaded, plot_y = list(), summary_fun =
             if (is.null(rv$data) || nrow(rv$data) == 0) nothing_to_download(DOWNLOADS[[name]])
             y <- if (!is.null(plot_y[[name]])) plot_y[[name]]()
             fun <- if (!is.null(summary_fun[[name]])) summary_fun[[name]]() else "mean"
-            data.table::fwrite(export_table(name, rv$data, y, if (is.null(fun)) "mean" else fun), file)
+            groups <- if (!is.null(plot_target[[name]])) plot_groups(plot_target[[name]](), rv$data) else character(0)
+            data.table::fwrite(export_table(name, rv$data, y, if (is.null(fun)) "mean" else fun, groups), file)
           }
         )
       }
