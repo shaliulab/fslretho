@@ -4,24 +4,13 @@
 \alias{check_metadata}
 \title{Check a metadata table and explain every problem found}
 \usage{
-check_metadata(
-  metadata,
-  result_dir = NULL,
-  monitor = metadata_monitor(metadata),
-  index_file = NULL
-)
+check_metadata(metadata, result_dir = NULL)
 }
 \arguments{
 \item{metadata}{data.table as returned by read_metadata (all columns as text)}
 
-\item{result_dir}{optional path to the ethoscope database (or the DAM result folder, for DAM metadata).
-If given, the metadata is also checked against the recordings available there.
-For a remote ethoscope database, one or several URLs: every folder is searched, and one that cannot be read is
-reported as a warning, unless none of them can be read.}
-
-\item{monitor}{"ethoscope" or "dam". By default it is told from the columns of the metadata.}
-
-\item{index_file}{for a remote ethoscope database, the name of the index of .db files of each folder}
+\item{result_dir}{optional path to the ethoscope database. If given, the metadata is
+also checked against the recordings available there.}
 }
 \value{
 data.table with one row per problem and columns level (error/warning), column,

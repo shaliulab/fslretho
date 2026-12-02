@@ -7,9 +7,6 @@ fslretho 3.1.0
 * New Download datasets tab: a card per file with what it contains, what one row is and its first rows (from an example experiment, made with inst/download_examples/make_examples.R). The menu of the top bar stays, with a link to the tab.
 * New About tab: credits and the versions of R and of every R package the app uses (with the GitHub commit of the rethomics packages). The About link of the Welcome page opens it.
 * The Revise metadata tab is removed.
-* Remote ethoscope data is searched in several result folders, not only one: `path` in `remote_results` (configuration) can be a list, and the Load tab takes one folder per line. A single path works as before. Each recording is downloaded from the folder it was found in. If several folders have it, the first one is used, with a warning if the copies differ. A folder that cannot be read is reported and the others are still searched.
-* By default, the app searches the current result folder of cv1 and its 2022-01-04 and 2021-04-14 archives.
-* A recording that cannot be downloaded only excludes its flies, instead of stopping the whole link.
 
 fslretho2 2.1.0
 ---------------------------------------------------------------------

@@ -29,9 +29,7 @@ FSLRethoConfiguration <- R6::R6Class(classname = "FSLREthoConfiguration", public
     # TODO link damr conf
     # content$damr <- damr::damrConfiguration$new(testing=testing)$content
     content$damr <- list(folders = list(results = list(path = "/DAM_data/results")))
-    # ethoscope result folders on another computer, served over http(s)/ftp, each with an index of its .db files.
-    # path is one address, or several: all of them are searched, and a recording that is in more than one is
-    # taken from the first (see remote.R)
+    # ethoscope database on another computer, served over http(s)/ftp, with an index of its .db files
     content$remote_results <- list(path = "", index_file = "index.txt")
     # async_workers: background R processes for long tasks, i.e. how many users can load data at the same time
     content <- append(content, list("debug" = FALSE, port = 3838, testing=FALSE, async_workers = 4))
