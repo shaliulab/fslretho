@@ -72,14 +72,6 @@ is_dam_dataset <- function(data) {
   length(files) > 0 && !any(grepl("\\.db$", files))
 }
 
-#' Size of a remote file, from the Content-Length of an HTTP HEAD request (NA if unknown)
-#' @noRd
-remote_file_size <- function(url) {
-  headers <- tryCatch(curlGetHeaders(url), error = function(e) character(0))
-  size <- sub("(?i)^content-length:\\s*", "", grep("(?i)^content-length:", headers, value = TRUE, perl = TRUE), perl = TRUE)
-  if (length(size) == 0) NA_real_ else as.numeric(trimws(size[length(size)]))
-}
-
 #' Link ethoscope metadata, keeping its date column
 #'
 #' scopr::link_ethoscope_metadata (and _remote) drop the date column of the metadata and add a datetime
@@ -97,51 +89,6 @@ link_ethoscope_keep_date <- function(metadata, ..., link = scopr::link_ethoscope
   linked[, date := .fsl_date]
   linked[, .fsl_date := NULL]
   linked[]
-}
-
-#' Link ethoscope metadata to a remote database, downloading the .db files that are needed
-#'
-#' The remote index (as for scopr::link_ethoscope_metadata_remote) is used to find the .db files.
-#' They are copied to result_dir with the same folder structure, and only downloaded when they are
-#' missing or their size differs from the remote file. The size is asked to the server rather than
-#' read from the index, which is out of date for recordings that are still running.
-#' @return list with linked (the linked metadata) and note (what was downloaded)
-#' @noRd
-link_remote_ethoscope <- function(metadata, remote_dir, index_file, result_dir, progress_file = NULL) {
-  if (file.access(result_dir, mode = 2) != 0) {
-    stop(sprintf("the local result folder '%s' is not writable, so the .db files cannot be downloaded into it", result_dir))
-  }
-  old <- options(timeout = 3600)
-  on.exit(options(old))
-
-  files <- suppressMessages(scopr:::build_query(result_dir = remote_dir, query = metadata, index_file = index_file))
-  relative <- unique(sub(paste0("^", remote_dir, "/?"), "", files$path))
-  downloaded <- 0
-  for (i in seq_along(relative)) {
-    url <- paste(remote_dir, relative[i], sep = "/")
-    local <- file.path(result_dir, relative[i])
-    remote_size <- remote_file_size(url)
-    local_size <- if (file.exists(local)) file.size(local) else NA
-    if (is.na(local_size) || is.na(remote_size) || local_size != remote_size) {
-      report_progress(
-        progress_file, sprintf("Downloading %s (%d of %d)", basename(local), i, length(relative)),
-        detail = if (is.na(remote_size)) NULL else sprintf("%.0f MB from %s", remote_size / 1e6, remote_dir),
-        value = (i - 1) / length(relative)
-      )
-      dir.create(dirname(local), recursive = TRUE, showWarnings = FALSE)
-      # unique temporary name: two users may download the same file at the same time
-      tmp <- tempfile(pattern = basename(local), tmpdir = dirname(local), fileext = ".part")
-      on.exit(unlink(tmp), add = TRUE)
-      utils::download.file(url, tmp, mode = "wb", method = "libcurl", quiet = TRUE)
-      if (!file.rename(tmp, local)) stop("could not write ", local)
-      downloaded <- downloaded + 1
-    }
-  }
-  list(
-    linked = link_ethoscope_keep_date(metadata, result_dir = result_dir),
-    note = sprintf("%d .db file(s) needed: %d downloaded from %s, %d already up to date",
-                   length(relative), downloaded, remote_dir, length(relative) - downloaded)
-  )
 }
 
 #' When the raw data of each ethoscope fly starts and ends, how many rows (frames) it has and its frame rate
@@ -262,8 +209,9 @@ linked_flies <- function(linked, monitor, progress_file = NULL) {
 #' * flies: one row per fly (or per metadata row that could not be linked), with id, fsl_row (metadata row),
 #'   machine, region_id, date, from, to, rows, fps (the data available), status (ok, warning or error)
 #'   and message (why the fly cannot be loaded, or a warning)
-#' * note: what was downloaded from a remote database
+#' * note: what was downloaded from the remote folders
 #' * title: why nothing can be loaded, if so
+#' @param remote_dir the remote result folders, if source is remote (see remote_folders)
 #' @param batches the batches (see metadata_batches) to link; NULL for all. Rows of other batches, and rows
 #' whose date is not in YYYY-MM-DD format, are left out (see select_batch_rows), but rows keep their number
 #' in the metadata file
@@ -284,11 +232,12 @@ link_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_
     problems
   }
   remote <- identical(monitor, "ethoscope") && identical(source, "remote")
-  index_file <- fslretho_conf()$remote_results$index_file
   if (identical(monitor, "dam")) result_dir <- result_dir_dam
-  # a remote database is checked against its index
-  found <- if (remote) check_metadata(metadata, remote_dir, monitor, index_file)
-           else check_metadata(metadata, result_dir, monitor)
+  if (remote) {
+    report_progress(progress_file, "Reading the index of the remote folders", value = 0)
+    database <- remote_database(remote_dir, fslretho_conf()$remote_results$index_file)
+  }
+  found <- check_metadata(metadata, if (remote) database else result_dir, monitor)
   found_in_file <- in_file(found)
   errors <- found[level == "error"]
   if (any(lengths(errors$row_ids) == 0)) {
@@ -307,15 +256,18 @@ link_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_
   to_link <- metadata[!fsl_row %in% c(bad, duplicate)]
   linked <- NULL
   note <- NULL
+  # rows whose recording could not be downloaded
+  failed <- NULL
   if (nrow(to_link) > 0) {
     report_progress(progress_file, "Linking the metadata to the recordings", value = 0.1)
     typed <- coerce_metadata(to_link)
     if (monitor == "dam") {
       linked <- damr::link_dam_metadata(typed, result_dir = result_dir)
     } else if (remote) {
-      r <- suppressWarnings(link_remote_ethoscope(typed, remote_dir, index_file, result_dir, progress_file))
+      r <- suppressWarnings(link_remote_ethoscope(typed, database, result_dir, progress_file))
       linked <- r$linked
       note <- r$note
+      failed <- r$failed
     } else {
       linked <- suppressWarnings(link_ethoscope_keep_date(typed, result_dir = result_dir))
     }
@@ -348,13 +300,19 @@ link_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_
     list(flies),
     lapply(bad, function(r) unlinked(r, row_messages(errors, r))),
     lapply(duplicate, function(r) unlinked(r, sprintf("Same fly as row %d: only the first row is used.", file_rows[first_copy(r)] + 1))),
-    list(unlinked(setdiff(to_link$fsl_row, flies$fsl_row), "No recording was found for this row."))
+    lapply(seq_len(NROW(failed)), function(i) unlinked(failed$fsl_row[i], failed$message[i])),
+    list(unlinked(setdiff(to_link$fsl_row, c(flies$fsl_row, failed$fsl_row)), "No recording was found for this row."))
   ), use.names = TRUE)
 
   # warnings about some rows are shown next to their flies, which can still be loaded
   warnings <- found[level == "warning" & lengths(row_ids) > 0]
   for (r in intersect(unlist(warnings$row_ids), flies[status != "error", fsl_row])) {
     flies[fsl_row == r & status != "error", `:=`(status = "warning", message = row_messages(warnings, r))]
+  }
+  # a fly may have no data because the copy of its recording in another remote folder is the good one
+  copies <- warnings[column == COPIES_COLUMN]
+  for (r in intersect(unlist(copies$row_ids), flies[status == "error" & !is.na(id), fsl_row])) {
+    flies[fsl_row == r & status == "error", message := paste(message, row_messages(copies, r))]
   }
   flies[, fsl_row := file_rows[fsl_row]]
   data.table::setorderv(flies, c("fsl_row", "region_id"), na.last = TRUE)
@@ -479,7 +437,8 @@ loadDataUI <- function(id) {
                      selected = "remote"),
         conditionalPanel(
           condition = sprintf("input['%s'] == 'remote'", ns("source")),
-          textInput(ns("remote_dir"), label = "Remote ethoscope database (with an index.txt)", value = "")
+          textAreaInput(ns("remote_dir"), label = "Remote ethoscope result folders (one per line, each with an index.txt)",
+                        value = "", rows = 3, resize = "vertical")
         ),
         textInput(ns("result_dir"), label = "Ethoscope result folder (on this computer)", value = ""),
         textInput(ns("result_dir_dam"), label = "DAM result folder", value = ""),
@@ -548,7 +507,7 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
 
       updateTextInput(session, "result_dir", value = fslretho_conf()$scopr$folders$results$path)
       updateTextInput(session, "result_dir_dam", value = fslretho_conf()$damr$folders$results$path)
-      updateTextInput(session, "remote_dir", value = fslretho_conf()$remote_results$path)
+      updateTextAreaInput(session, "remote_dir", value = paste(remote_folders(fslretho_conf()$remote_results$path), collapse = "\n"))
       observeEvent(input$go_help, shinydashboard::updateTabItems(parent_session, "tabs", "help"))
 
       usable_ids <- function(l) if (is.null(l)) character(0) else l$flies[status != "error", id]

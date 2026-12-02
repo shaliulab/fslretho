@@ -317,33 +317,58 @@ describe_region_id <- function(x) {
 
 # Database ----
 
-#' Compare the metadata against the recordings available in the ethoscope database
+#' Column of the problems about recordings that are in several remote folders
 #' @noRd
-check_against_database <- function(metadata, result_dir, index_file = NULL) {
+COPIES_COLUMN <- "remote folder"
+
+#' The recordings of a local ethoscope result folder, as in remote_database
+#' @noRd
+local_database <- function(result_dir) {
   files <- tryCatch(
-    suppressWarnings(suppressMessages(scopr::list_result_files(result_dir, index_file))),
+    suppressWarnings(suppressMessages(scopr::list_result_files(result_dir))),
     error = function(e) conditionMessage(e)
   )
   if (is.character(files)) {
-    return(new_problem(
-      "error", "", integer(0),
-      sprintf("The ethoscope result folder '%s' could not be read: %s", result_dir, files),
-      "Check the result folder in the Load tab, and that the app can read it."
-    ))
+    return(list(folders = result_dir, files = NULL, unreachable = data.table::data.table(folder = result_dir, reason = files)))
   }
-  if (is.null(files) || nrow(files) == 0) {
-    return(new_problem(
+  if (!is.null(files)) {
+    files <- data.table::as.data.table(files)[, .(machine_name, date = as.character(date), time = as.character(time))]
+  }
+  list(folders = result_dir, files = files, unreachable = data.table::data.table(folder = character(0), reason = character(0)))
+}
+
+#' Compare the metadata against the recordings available in the ethoscope database
+#' @param database see remote_database and local_database
+#' @noRd
+check_against_database <- function(metadata, database) {
+  files <- database$files
+  unreachable <- database$unreachable
+  none <- is.null(files) || nrow(files) == 0
+  # some of the folders can be missing, if at least one can be searched
+  issues <- lapply(seq_len(nrow(unreachable)), function(i) {
+    new_problem(
+      if (none) "error" else "warning", "", integer(0),
+      sprintf("The ethoscope result folder '%s' could not be read: %s", unreachable$folder[i], unreachable$reason[i]),
+      if (none) "Check the result folder in the Load tab, and that the app can read it."
+      else "Its recordings were not searched, only those of the other folders. Check the result folders in the Load tab, and that the app can read them."
+    )
+  })
+  if (none) {
+    if (length(issues) == 0) issues <- list(new_problem(
       "error", "", integer(0),
-      sprintf("No ethoscope recordings were found in the result folder '%s'", result_dir),
+      sprintf("No ethoscope recordings were found in the result folder '%s'", paste(database$folders, collapse = "', '")),
       "Check the result folder in the Load tab. It should contain one folder per ethoscope, with the .db files inside."
     ))
+    return(data.table::rbindlist(issues))
   }
-  files <- data.table::as.data.table(files)[, .(machine_name, date = as.character(date), time = as.character(time))]
+  not_searched <- if (nrow(unreachable) > 0) {
+    sprintf(" It may be in a folder that could not be read (%s).", paste(unreachable$folder, collapse = ", "))
+  } else ""
 
   ok <- !is.na(metadata$machine_name) & is_iso_date(metadata$date)
   queries <- unique(data.table::data.table(row = which(ok), machine_name = metadata$machine_name[ok], date = metadata$date[ok]),
                     by = c("machine_name", "date"))
-  issues <- lapply(seq_len(nrow(queries)), function(i) {
+  row_issues <- lapply(seq_len(nrow(queries)), function(i) {
     q <- queries[i]
     rows <- which(metadata$machine_name == q$machine_name & metadata$date == q$date)
     machine_files <- files[machine_name == q$machine_name]
@@ -360,8 +385,11 @@ check_against_database <- function(metadata, result_dir, index_file = NULL) {
       return(new_problem(
         "error", "machine_name", rows,
         sprintf("There is no ethoscope called '%s' in the database", q$machine_name),
-        if (length(similar) > 0) sprintf("Did you mean %s?", paste(head(similar, 3), collapse = " or "))
-        else "Names look like ETHOSCOPE_001 (capital letters, 3 digits)."
+        paste0(
+          if (length(similar) > 0) sprintf("Did you mean %s?", paste(head(similar, 3), collapse = " or "))
+          else "Names look like ETHOSCOPE_001 (capital letters, 3 digits).",
+          not_searched
+        )
       ))
     }
 
@@ -372,28 +400,52 @@ check_against_database <- function(metadata, result_dir, index_file = NULL) {
         "error", "date", rows,
         sprintf("%s has no recording that started on %s", q$machine_name, q$date),
         sprintf(
-          "'date' is the day the ethoscope started recording. Closest recordings of %s: %s.",
-          q$machine_name, paste(sort(nearest), collapse = ", ")
+          "'date' is the day the ethoscope started recording. Closest recordings of %s: %s.%s",
+          q$machine_name, paste(sort(nearest), collapse = ", "), not_searched
         )
       ))
     }
 
+    available <- machine_files[date == q$date, time]
+    # the recordings used: the last one of the day, unless the time is given
+    row_times <- if ("time" %in% names(metadata)) metadata$time[rows] else rep(NA_character_, length(rows))
+    used <- ifelse(is.na(row_times), max(available), row_times)
     if ("time" %in% names(metadata)) {
-      times <- metadata$time[rows]
-      times <- times[!is.na(times)]
-      available <- machine_files[date == q$date, time]
+      times <- row_times[!is.na(row_times)]
       missing <- setdiff(times, available)
       if (length(missing) > 0) {
         return(new_problem(
           "error", "time", rows[metadata$time[rows] %in% missing],
           sprintf("%s has no recording that started on %s at %s", q$machine_name, q$date, paste(missing, collapse = ", ")),
-          sprintf("Recordings that day started at: %s. Leave 'time' empty to use the last one.", paste(available, collapse = ", "))
+          paste0(sprintf("Recordings that day started at: %s. Leave 'time' empty to use the last one.", paste(available, collapse = ", ")),
+                 not_searched)
         ))
       }
     }
-    NULL
+    if (is.null(database$copies)) return(NULL)
+    describe_copies(database$copies[machine_name == q$machine_name & date == q$date & time %in% used], rows, used)
   })
-  data.table::rbindlist(issues)
+  data.table::rbindlist(c(issues, row_issues))
+}
+
+#' Warn about recordings that are also in another remote folder, with a different size
+#' @param copies the copies left out of the recordings of one ethoscope and date (see remote_database)
+#' @param rows metadata rows of that ethoscope and date
+#' @param used time of the recording used for each of the rows
+#' @noRd
+describe_copies <- function(copies, rows, used) {
+  # copies with the same size are taken as identical
+  copies <- copies[is.na(size) | is.na(used_size) | size != used_size]
+  mb <- function(x) ifelse(is.na(x), "unknown size", sprintf("%.1f MB", x / 1e6))
+  data.table::rbindlist(lapply(seq_len(nrow(copies)), function(i) {
+    x <- copies[i]
+    new_problem(
+      "warning", COPIES_COLUMN, rows[used == x$time],
+      sprintf("The recording of %s started on %s at %s is in two folders: %s (%s, the one used) and %s (%s)",
+              x$machine_name, x$date, x$time, x$used_folder, mb(x$used_size), x$folder, mb(x$size)),
+      "One of them may be incomplete. To use the other one, leave only its folder in the remote folders of the Load tab."
+    )
+  }))
 }
 
 #' First and last date-time recorded in a DAM monitor file
@@ -507,8 +559,10 @@ check_dam_metadata <- function(metadata, result_dir) {
 #' @param metadata data.table as returned by read_metadata (all columns as text)
 #' @param result_dir optional path to the ethoscope database (or the DAM result folder, for DAM metadata).
 #' If given, the metadata is also checked against the recordings available there.
+#' For a remote ethoscope database, one or several URLs: every folder is searched, and one that cannot be read is
+#' reported as a warning, unless none of them can be read.
 #' @param monitor "ethoscope" or "dam". By default it is told from the columns of the metadata.
-#' @param index_file for a remote ethoscope database (result_dir is a URL), the name of its index of .db files
+#' @param index_file for a remote ethoscope database, the name of the index of .db files of each folder
 #' @return data.table with one row per problem and columns level (error/warning), column,
 #' rows (as numbered in a spreadsheet), problem and fix. Empty if the metadata is fine.
 #' @export
@@ -585,9 +639,12 @@ check_metadata <- function(metadata, result_dir = NULL, monitor = metadata_monit
         "Only the first of them is used. Check for copy-paste errors in machine_name, date or region_id."
       )
     }
-    if (!is.null(result_dir) && nzchar(result_dir)) {
-      problems[[length(problems) + 1]] <- check_against_database(metadata, result_dir, index_file)
-    }
+    # link_dataset gives the database, already read
+    database <- if (is.list(result_dir)) result_dir
+                else if (!any(nzchar(result_dir))) NULL
+                else if (is.null(index_file)) local_database(result_dir)
+                else remote_database(result_dir, index_file)
+    if (!is.null(database)) problems[[length(problems) + 1]] <- check_against_database(metadata, database)
   }
 
   out <- data.table::rbindlist(problems)

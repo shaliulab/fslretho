@@ -48,9 +48,15 @@ help_metadata <- function() {
     tags$h4("Ethoscope data on another computer"),
     tags$p(
       "Choose ", tags$i("Remote (download what is needed)"), " in the Load tab to use the ethoscope database of another ",
-      "computer (by default the node, cv1). The metadata is checked against the list of recordings of that computer (its index.txt), ",
+      "computer (by default the node, cv1). The metadata is checked against the list of recordings of that computer ",
+      "(the index.txt of each of its result folders), ",
       "and the .db files of your flies are downloaded into the local result folder, with the same folders. ",
       "A file is only downloaded again if it changed (e.g. the recording was still running), so the next loads are fast."
+    ),
+    tags$p(
+      "Several remote folders can be searched, e.g. the current one and those of previous years: write one per line. ",
+      "If a recording is in more than one, the copy of the first folder is used, with a warning if the copies have different sizes; ",
+      "to use another copy, leave only its folder. If a folder cannot be read, the Metadata check says so and the others are searched."
     ),
     tags$h4("DAM monitors"),
     tags$pre("file,start_datetime,stop_datetime,region_id,genotype\nMonitor22.txt,2019-06-17 08:00:00,2019-06-20,1,wild type\nMonitor22.txt,2019-06-17 08:00:00,2019-06-20,2,mutant"),
