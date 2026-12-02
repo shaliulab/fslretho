@@ -18,7 +18,7 @@ server <- function(input, output, session) {
   # the last dataset loaded, either from the database or from a saved session
   loaded_data <- sessionsServer("sessions", load$dataset, user = user, restore_selection = load$restore_selection)
 
-  output$dataset_name <- renderText(if (is.null(loaded_data$name)) "No data loaded" else loaded_data$name)
+  output$dataset_name <- renderText(dataset_title(loaded_data$name, loaded_data$data))
   # the Raw tab opens the snapshot closest to the time clicked
   snapshot_request <- reactiveVal(NULL)
   snapshotViewerServer("snapshotViewer", loaded_data, snapshot_request)
@@ -101,6 +101,8 @@ server <- function(input, output, session) {
         selected <- load$selected_ids()
         if (!is.null(selected) && setequal(selected, as.character(behavr::meta(loaded_data$data)$id))) selected
       },
+      # as aligned when it was loaded (or saved, if it is a session)
+      sd_nights = sd_nights_kept(loaded_data$data),
       summary_time_window = input[["sleepBin-summary_time_window"]],
       summary_FUN = input[["sleepBin-summary_FUN"]]
     ))

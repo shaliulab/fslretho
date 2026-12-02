@@ -198,7 +198,11 @@ ANNOTATIONS <- list(
 parse_sd_daterange <- function(dt) {
 
   meta <- behavr::meta(dt)
-  sd_range <- lapply(seq_len(nrow(meta)), function(i) scopr::load_sd_daterange(meta[i, , drop = FALSE]))
+  # an SD schedule that cannot be read is treated as no schedule (the same start and end), so that it does not stop
+  # the load of every recording; load_linked warns about it
+  sd_range <- lapply(seq_len(nrow(meta)), function(i) {
+    tryCatch(scopr::load_sd_daterange(meta[i, , drop = FALSE]), error = function(e) c(-1, -1))
+  })
   daterange <- data.table::data.table(
     id = meta$id,
     start_sd = as.numeric(sapply(sd_range, `[`, 1)),

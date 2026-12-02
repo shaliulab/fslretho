@@ -5,11 +5,15 @@
 #' @noRd
 load_raw_fly <- function(meta, time_range, downsample) {
   meta <- data.table::copy(meta)
+  # the raw data has the original times: they are aligned on the SD, as the loaded dataset, at the end
+  shift <- sd_shift_seconds(meta)
+  sd_columns <- intersect(c("start_sd", "end_sd"), names(meta))
+  for (col in sd_columns) data.table::set(meta, j = col, value = meta[[col]] + shift)
   # file_info was simplified to a path when the data was loaded
   meta$file_info <- lapply(meta$file_info, function(x) list(path = x, file = basename(x)))
   d <- scopr::load_ethoscope(meta, cache = fslretho_conf()$scopr$folders$cache$path, reference_hour = NA)
   if (is.null(d) || nrow(d) == 0) stop("there is no tracking data for this fly")
-  d <- d[t > time_range[1] * 3600 & t < time_range[2] * 3600]
+  d <- d[t - shift > time_range[1] * 3600 & t - shift < time_range[2] * 3600]
   if (nrow(d) == 0) stop("this fly has no data in the selected time range")
 
   # annotate every raw data point: the time window must be very small
@@ -21,6 +25,7 @@ load_raw_fly <- function(meta, time_range, downsample) {
   data.table::setkey(sd_annot, id, t)
   d <- sd_annot[, .(t, sd_on)][d, on = "t", roll = TRUE]
   d <- d[stats::complete.cases(d)]
+  for (col in c("t", intersect(sd_columns, names(d)))) data.table::set(d, j = col, value = d[[col]] - shift)
   d[seq(1, nrow(d), by = downsample)]
 }
 
@@ -85,7 +90,7 @@ rawPlotsServer <- function(id, sleep_data, interactions_data, snapshot_request =
           meta <- req(fly_meta())
           snapshot_request(list(
             dbfile = as.character(unlist(meta$file_info))[1], t = input[[click]]$x,
-            reference_hour = meta$reference_hour[1], at = Sys.time()
+            reference_hour = meta$reference_hour[1], shift = sd_shift_seconds(meta)[1], at = Sys.time()
           ))
           if (!is.null(parent_session)) shinydashboard::updateTabItems(parent_session, "tabs", "snapshot")
         })
@@ -112,7 +117,7 @@ rawPlotsServer <- function(id, sleep_data, interactions_data, snapshot_request =
           rois <- read_roi_map(dbfile)
           list(
             dbfile = dbfile, shots = list_snapshots(dbfile),
-            offset = snapshot_offset(dbfile, meta$reference_hour[1]),
+            offset = snapshot_offset(dbfile, meta$reference_hour[1], sd_shift_seconds(meta)[1]),
             roi = rois[roi_value == meta$region_id[1]]
           )
         })

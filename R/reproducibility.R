@@ -14,7 +14,7 @@ select_flies <- function(ids) {
 
 #' Write an R script that reproduces the analysis done in the app
 #' @param params list with monitor (ethoscope or dam), result_dir, the scoring parameters, the binning parameters
-#' and ids (the flies loaded, if only some of them were selected)
+#' ids (the flies loaded, if only some of them were selected) and sd_nights (see align_sd_nights; NULL if not aligned)
 #' @return character, the script
 #' @noRd
 reproducibility_script <- function(dataset_name, params) {
@@ -80,7 +80,13 @@ reproducibility_script <- function(dataset_name, params) {
       "  intervals = list(interval_sd = 'SD'),"
     ),
     sprintf("  curate = %s", fmt(scoring$curate)),
-    ")"
+    ")",
+    if (!is.null(params$sd_nights)) c(
+      "",
+      "## ---- Align the recordings on the sleep deprivation (SD): normal nights kept before the first SD night",
+      sprintf("dt <- fslretho::align_sd_nights(dt, nights = %s)", fmt(params$sd_nights)),
+      "print(attr(dt, 'sd_alignment'))"
+    )
     ),
     "",
     "## ---- Fraction of time asleep in each bin",

@@ -1,3 +1,9 @@
+fslretho 3.3.0
+---------------------------------------------------------------------
+
+* New input in the Load tab, "Normal nights to keep before the first SD night", to line up the sleep deprivation (SD) night of recordings with a different number of normal nights before it. Recordings with an SD schedule are moved by whole days, and the data before the new ZT0 is dropped. Controls without SD follow the SD recordings of the same date. DAM data is not changed. Empty (the default), nothing changes. The Load tab shows what was done with each recording, and the number of nights stays with the dataset and its saved sessions (align_sd_nights).
+* A recording whose SD schedule cannot be read no longer stops the load of all the others: it is loaded as if it had no SD, with a warning.
+
 fslretho 3.2.1
 ---------------------------------------------------------------------
 

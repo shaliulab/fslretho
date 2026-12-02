@@ -83,6 +83,25 @@ help_metadata <- function() {
       "(e.g. a date with no recording) only exclude those rows: the table of flies shows them with the reason, and ",
       "the other flies can still be loaded. So do flies whose tube has no tracking data."
     ),
+    tags$h4("Lining up the sleep deprivation (SD) night"),
+    tags$p(
+      "Some recordings have one normal night before the SD, others two or more, and then the SD night of some flies falls on a normal ",
+      "night of others in the mean of all flies. Write in ", tags$i("Normal nights to keep before the first SD night"), " how many ",
+      "normal nights all of them should have. Every recording with an SD schedule is moved by whole days, so that its first SD starts ",
+      "after that number of nights, and the data before the new ZT0 is dropped. For example, with 1, a recording with two normal nights ",
+      "loses the data before ZT24, and its SD moves from ZT60 to ZT36. A recording with fewer nights is moved to later days and loses nothing."
+    ),
+    tags$p(
+      "Only the start of the first SD, as set in the ethoscope, is used. Recordings without SD schedule (controls) follow the SD recordings ",
+      "loaded with the same date in the metadata: their nights are counted up to the SD of those recordings, and they are moved in the same way. ",
+      "A control is not changed if no SD recording was loaded with its date, or if the SD recordings of its date give different numbers of nights. ",
+      "DAM data is not changed. "
+    ),
+    tags$p(
+      "Sleep is scored before the alignment, on all the data. A table below the flies says what was done with each recording, ",
+      "and the number of nights is next to the name of the dataset in the top bar, also in saved sessions ",
+      "(columns sd_nights_kept and sd_shift_days of the metadata). To change it, load the flies again."
+    ),
     tags$h4("Choosing the flies to load"),
     tags$p(
       "After linking, every fly is listed with the data available for it, and all the flies that can be loaded are ticked. ",

@@ -173,18 +173,20 @@ list_snapshots <- function(dbfile) {
 #' The snapshot closest in time to a time in the data of a fly
 #' @param t time in seconds since ZT0, as in the loaded data
 #' @param reference_hour reference hour (ZT0) of the fly
+#' @param shift see snapshot_offset
 #' @return one row of list_snapshots
 #' @noRd
-closest_snapshot <- function(dbfile, t, reference_hour) {
-  nearest_snapshot(list_snapshots(dbfile), t, snapshot_offset(dbfile, reference_hour))
+closest_snapshot <- function(dbfile, t, reference_hour, shift = 0) {
+  nearest_snapshot(list_snapshots(dbfile), t, snapshot_offset(dbfile, reference_hour, shift))
 }
 
 #' Seconds to add to the time since a recording started to get the time since ZT0 of a fly
+#' @param shift seconds subtracted from the times of the fly to align it on the SD (see sd_shift_seconds)
 #' @noRd
-snapshot_offset <- function(dbfile, reference_hour) {
+snapshot_offset <- function(dbfile, reference_hour, shift = 0) {
   start <- as.POSIXct(as.numeric(scopr::get_metadata(dbfile)$date_time), origin = "1970-01-01", tz = "GMT")
   # scopr: t since ZT0 = t since the recording started + ms_after_ref / 1000
-  scopr::get_ms_after_ref(list(date_time = start), reference_hour) / 1000
+  scopr::get_ms_after_ref(list(date_time = start), reference_hour) / 1000 - shift
 }
 
 #' The snapshot closest to a time
@@ -334,7 +336,7 @@ snapshotViewerUI <- function(id) {
 
 #' @param input_rv the loaded dataset: its .db files are offered
 #' @param request reactiveVal set by the Raw tab to show the snapshot closest to a time:
-#' list(dbfile, t (seconds since ZT0), reference_hour)
+#' list(dbfile, t (seconds since ZT0), reference_hour, shift (see snapshot_offset))
 #' @noRd
 snapshotViewerServer <- function(id, input_rv, request = reactiveVal(NULL)) {
   moduleServer(
@@ -349,7 +351,7 @@ snapshotViewerServer <- function(id, input_rv, request = reactiveVal(NULL)) {
         r <- pending()
         pending(NULL)
         safely(context = "finding the closest snapshot", {
-          shot <- closest_snapshot(r$dbfile, r$t, r$reference_hour)
+          shot <- closest_snapshot(r$dbfile, r$t, r$reference_hour, r$shift %||% 0)
           updateSelectizeInput(session, "blocks", selected = as.character(blocks()[id == shot$id, block]))
           showNotification(sprintf("Snapshot of %s GMT, the closest to ZT %.2f h", format(shot$datetime, "%Y-%m-%d %H:%M"), r$t / 3600), type = "message")
           in_background("ethoscope_imager", list(dbfile = r$dbfile, ids = shot$id), context = "extracting the snapshot", on_done = extracted)

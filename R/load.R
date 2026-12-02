@@ -369,10 +369,13 @@ link_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_
 
 #' Load and score the flies of a linked metadata (see link_dataset)
 #' @param linked the linked metadata of the flies to load
-#' @return list with data (behavr table), not_loaded (ids of the flies that had too little data to be scored)
-#' and, for DAM data, availability (see dam_availability)
+#' @param sd_nights number of normal nights to keep before the first SD night (see align_sd_nights); NULL or NA
+#' does not align the recordings. DAM data is never aligned
+#' @return list with data (behavr table), not_loaded (ids of the flies that had too little data to be scored),
+#' lost (ids of the flies without data after the alignment), alignment (see align_sd_nights; NULL if not aligned),
+#' warnings (character) and, for DAM data, availability (see dam_availability)
 #' @noRd
-load_linked <- function(linked, monitor, params, progress_file = NULL) {
+load_linked <- function(linked, monitor, params, sd_nights = NULL, progress_file = NULL) {
   linked <- data.table::copy(linked)
   # the metadata row is only needed to show the flies in the Load tab
   if ("fsl_row" %in% names(linked)) linked[, fsl_row := NULL]
@@ -382,8 +385,29 @@ load_linked <- function(linked, monitor, params, progress_file = NULL) {
     return(list(data = dt, not_loaded = character(0), availability = dam_availability(dt)))
   }
   dt <- load_ethoscope_data(linked, params, progress_file)
-  list(data = dt, not_loaded = setdiff(as.character(linked$id), as.character(behavr::meta(dt)$id)))
+  out <- list(data = dt, not_loaded = setdiff(as.character(linked$id), as.character(behavr::meta(dt)$id)))
+  if (is_empty_nights(sd_nights)) {
+    problems <- unique(sd_alignment(behavr::meta(dt), NA)[grepl("cannot be read", problem), .(dbfile, problem)])
+    if (nrow(problems) > 0) {
+      out$warnings <- paste0("Loaded as if it had no SD: ", paste0(basename(problems$dbfile), ", ", problems$problem, collapse = "; "), ".")
+    }
+    return(out)
+  }
+  report_progress(progress_file, "Aligning the recordings on the SD", value = 1)
+  dt <- align_sd_nights(dt, sd_nights)
+  out$alignment <- attr(dt, "sd_alignment")
+  out$lost <- attr(dt, "sd_lost")
+  out$warnings <- alignment_warnings(out$alignment)
+  if (nrow(dt) == 0) stop("no data is left after aligning the recordings on the SD")
+  data.table::setattr(dt, "sd_alignment", NULL)
+  data.table::setattr(dt, "sd_lost", NULL)
+  out$data <- dt
+  out
 }
+
+#' Message shown for flies whose data is all before the nights kept
+#' @noRd
+NO_DATA_AFTER_ALIGNMENT <- "Its data ends before the normal nights kept before the SD: no data is left after aligning it on the SD."
 
 #' The table of flies after loading some of them
 #' @param flies table of flies (see link_dataset)
@@ -396,6 +420,8 @@ flies_after_load <- function(flies, result) {
   loaded <- as.character(behavr::meta(result$data)$id)
   flies[id %in% loaded, status := "loaded"]
   flies[id %in% result$not_loaded, `:=`(status = "error", message = TOO_LITTLE_DATA)]
+  # still selectable: it can be loaded with another number of nights
+  flies[id %in% result$lost, `:=`(status = "warning", message = NO_DATA_AFTER_ALIGNMENT)]
   a <- result$availability
   if (!is.null(a) && nrow(a) > 0) {
     flies[a, on = "id", `:=`(from = i.from, to = i.to, rows = as.numeric(i.rows), fps = i.fps)]
@@ -407,10 +433,10 @@ flies_after_load <- function(flies, result) {
 #' @return list with problems, flies (see link_dataset), data (the scored behavr table, or NULL if
 #' nothing could be loaded), note and title (why nothing was loaded)
 #' @noRd
-load_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_dir_dam, params, progress_file = NULL, batches = NULL) {
+load_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_dir_dam, params, progress_file = NULL, batches = NULL, sd_nights = NULL) {
   l <- link_dataset(metadata_paths, source, remote_dir, result_dir, result_dir_dam, progress_file, batches)
   if (is.null(l$linked)) return(l)
-  r <- load_linked(l$linked, l$monitor, params, progress_file)
+  r <- load_linked(l$linked, l$monitor, params, sd_nights, progress_file)
   list(problems = l$problems, flies = flies_after_load(l$flies, r), data = r$data, note = l$note)
 }
 
@@ -484,6 +510,12 @@ loadDataUI <- function(id) {
         textInput(ns("result_dir"), label = "Ethoscope result folder (on this computer)", value = ""),
         textInput(ns("result_dir_dam"), label = "DAM result folder", value = ""),
         uiOutput(ns("batches_ui")),
+        numericInput(ns("sd_nights"), label = "Normal nights to keep before the first SD night (optional)",
+                     value = NA, min = 0, step = 1),
+        helpText("Lines up the SD night of recordings with a different number of normal nights before it. With 1, a recording with",
+                 "two normal nights loses its first day, up to ZT24, and the SD starts in the second night of all of them.",
+                 "Recordings without SD (controls) follow the SD recordings of the same date. Empty: nothing is changed.",
+                 "Used when the flies are loaded."),
         div(
           class = "fsl-link-buttons",
           actionButton(ns("link"), label = "Link", icon = icon("link"), class = "btn-primary"),
@@ -517,7 +549,8 @@ loadDataUI <- function(id) {
     ),
     column(width = 12, libraryUI(ns("library"))),
     column(width = 12, uiOutput(ns("report"))),
-    column(width = 12, uiOutput(ns("flies_ui")))
+    column(width = 12, uiOutput(ns("flies_ui"))),
+    column(width = 12, uiOutput(ns("alignment_ui")))
   )
 }
 
@@ -742,11 +775,16 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
           showNotification("Select at least one fly to load.", type = "warning")
           return()
         }
+        sd_nights <- input$sd_nights
+        if (!valid_nights(sd_nights)) {
+          showNotification("The normal nights to keep before the SD must be a whole number (0, 1, 2...), or empty.", type = "error")
+          return()
+        }
         if (!start()) return()
         rescore(FALSE)
         in_background(
           "load_linked",
-          list(linked = l$linked[as.character(id) %in% ids], monitor = l$monitor, params = params()),
+          list(linked = l$linked[as.character(id) %in% ids], monitor = l$monitor, params = params(), sd_nights = sd_nights),
           context = "loading the data", progress = TRUE,
           on_failed = function() {
             busy(FALSE)
@@ -764,6 +802,7 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
             } else {
               showNotification(sprintf("Loaded %d flies", n), type = "message")
             }
+            for (w in res$warnings) showNotification(w, type = "warning", duration = NULL)
             set_dataset(output_rv, res$data, l$name, l$query)
             rescore_if_needed()
           }
@@ -824,6 +863,17 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
           helpText("Times are in GMT, as recorded by the ethoscopes / DAM system. Rows are the raw observations",
                    "(ethoscope frames; DAM minutes, known once loaded); the average frames per second is the number of rows divided",
                    "by the time between the first and the last one. Row is the row of the metadata file, as numbered in Excel.")
+        )
+      })
+      output$alignment_ui <- renderUI({
+        a <- req(loaded())$alignment
+        if (is.null(a)) return(NULL)
+        shinydashboard::box(
+          width = NULL, title = sprintf("Aligned on the SD: %d normal night(s) kept before it", as.integer(a$nights_kept[1])),
+          status = "primary", solidHeader = TRUE,
+          tags$div(style = "overflow-x: auto;", alignment_table(a)),
+          helpText("Times are shifted by whole days, so ZT and the light and dark phases do not change. The table of flies above",
+                   "describes the recordings before the alignment.")
         )
       })
       output$n_selected <- renderText({

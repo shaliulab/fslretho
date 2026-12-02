@@ -22,6 +22,14 @@ set_dataset <- function(rv, data, name, query = NULL) {
   invisible(rv)
 }
 
+#' Name of the dataset shown in the top bar, with the alignment on the SD, if any (see align_sd_nights)
+#' @noRd
+dataset_title <- function(name, data) {
+  if (is.null(name)) return("No data loaded")
+  nights <- if (!is.null(data)) sd_nights_kept(data)
+  if (is.null(nights)) name else sprintf("%s (SD after %d normal night%s)", name, as.integer(nights), if (nights == 1) "" else "s")
+}
+
 #' Run code, and show errors and warnings to the user instead of crashing the session
 #'
 #' An error inside a Shiny observer disconnects the user (the app turns grey).
