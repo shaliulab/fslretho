@@ -27,7 +27,9 @@ load_ethoscope_data <- function(metadata, params, progress_file = NULL) {
     report_progress(progress_file, "Loading data to memory (R)", detail = detail, value = min(1, file.size(counter) / steps))
   }
 
-  dt <- do.call(scopr::load_ethoscope, c(
+  # with other parameters during the SD, every window is kept once: see load_ethoscope_sd
+  load <- if (!is.null(params$intervals)) load_ethoscope_sd else scopr::load_ethoscope
+  dt <- do.call(load, c(
     list(
       metadata = metadata,
       # reference_hour is taken from the metadata, fly by fly
@@ -43,21 +45,9 @@ load_ethoscope_data <- function(metadata, params, progress_file = NULL) {
 
   if (is.null(dt) || nrow(dt) == 0) stop("none of the flies in the metadata have usable data")
 
-  dt <- drop_repeated_windows(dt)
   dt <- integrate_annotations(dt)
   # file_info is a list column; simplify it so the dataset can be saved
   behavr::simplify_behavr(dt, meta = TRUE)
-}
-
-#' Keep one row per fly, interval and window
-#'
-#' If the SD has its own scoring parameters, its windows are in two intervals (default and sd), and scopr merges the
-#' SD in-progress annotation by fly and time only: every window of the SD is repeated in each interval.
-#' @noRd
-drop_repeated_windows <- function(dt) {
-  if (!"interval" %in% names(dt)) return(dt)
-  repeated <- duplicated(data.table::as.data.table(dt)[, c("id", "interval", "t"), with = FALSE])
-  if (any(repeated)) dt[!repeated] else dt
 }
 
 #' Experiment start date of each row; the linked metadata has a datetime column instead of date

@@ -149,8 +149,20 @@ help_scoring <- function() {
       "The tube rotations of the SD can make the tracking noisier. Tick ", tags$i("Use different parameters during SD"),
       " to score the SD period with its own window length, threshold and minimum time immobile. The SD period is read ",
       "from the SD schedule (date range) set in the ethoscope, e.g. ", tags$code("2021-06-19 17:00:00 > 2021-06-20 05:00:00"),
-      ". The data then has an ", tags$code("interval"), " column (default or sd) telling which parameters were used. ",
-      "Flies of ethoscopes without SD schedule are scored with the default parameters."
+      ". Flies of ethoscopes without SD schedule are scored with the default parameters."
+    ),
+    tags$p(
+      "Every window is in the data once: during the SD it is scored with the SD parameters, and the rest of the time with the default ones. ",
+      "The ", tags$code("interval"), " column (default or sd) tells which were used, and ", tags$code("sd_scored"),
+      " in the metadata is TRUE for the flies with SD. The window that starts at the SD start has the SD scoring, and ",
+      "the one that starts at the SD end the default scoring. If the SD does not start or end at a multiple of both window lengths, the ",
+      "scoring changes at the next multiple inside the SD (also if the first window of the SD could not be scored). An SD with several date ranges is scored with the SD parameters in all of them."
+    ),
+    tags$p(
+      "The SD is scored on its own: a fly immobile since before the SD is asleep in it only once it reaches the minimum time immobile of the SD ",
+      "within the SD. Parts of the SD without data in the SD scoring are left empty, not filled with the default scoring. ",
+      "A bin across the start or end of the SD is one bin with all its windows, each weighing its length, and its ",
+      tags$code("interval"), " is the one that covers most of it. A bout across them is one bout."
     ),
     tags$p(
       "Changing a parameter scores the loaded flies again. If they are still loading, they are scored again ",

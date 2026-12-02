@@ -25,7 +25,7 @@ test_that("bin_dataset summarises sd_on and the tube position", {
   expect_equal(sum(binned$sd_on), 3) # 10:00-10:30 is not entirely under SD
 })
 
-test_that("bouts are computed separately in each interval", {
+test_that("bouts are computed separately in each interval (sessions saved before 3.5.0)", {
   dt <- scored()
   dt[, interval := ifelse(t > behavr::hours(10) & t < behavr::hours(14), "sd", "default")]
   bouts <- apply_by_interval(dt, bout_analysis)

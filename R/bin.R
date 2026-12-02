@@ -55,24 +55,47 @@ transition_probabilities <- function(d, bin_length, min_minutes = 5) {
 
 #' Minutes of sleep of each fly in each time bin
 #'
-#' The number of windows asleep times the window length (the usual spacing of t, per fly and interval,
-#' as the SD can be scored with its own window length). Unlike the mean of asleep times the bin length,
+#' The sum of the length of the windows asleep (see window_lengths). Unlike the mean of asleep times the bin length,
 #' it does not count missing data (e.g. removed by Curate, or the end of the recording) as sleep,
 #' and it does not depend on the summary function.
 #' @param d data.table with id, interval, t and asleep, one row per window
 #' @param bin_length bin length in seconds
+#' @param windows length of the window of each row, in seconds
 #' @return data.table with id, interval, t and sleep_min
 #' @noRd
-sleep_minutes <- function(d, bin_length) {
-  window <- d[, {
-    s <- sort(unique(t))
-    .(window = if (length(s) > 1) stats::median(diff(s)) else NA_real_)
-  }, by = .(id, interval)]
-  out <- d[, .(n_asleep = sum(as.logical(asleep), na.rm = TRUE)),
-           by = .(id, interval, t = floor(t / bin_length) * bin_length)]
-  out <- window[out, on = c("id", "interval")]
-  out[, sleep_min := n_asleep * window / 60]
-  out[, c("id", "interval", "t", "sleep_min"), with = FALSE]
+sleep_minutes <- function(d, bin_length, windows = window_lengths(d)) {
+  s <- data.table::data.table(id = d$id, interval = d$interval, t = floor(d$t / bin_length) * bin_length,
+                              asleep = as.logical(d$asleep), window = windows)
+  # the number of windows is multiplied by their length once per length, so that there are no rounding differences
+  s <- s[, .(n = sum(asleep, na.rm = TRUE)), by = .(id, interval, t, window)]
+  s[, .(sleep_min = sum(n * window / 60)), by = .(id, interval, t)]
+}
+
+#' One interval per fly and bin, for the bins across the start or end of an SD scored with its own parameters
+#'
+#' The interval of such a bin is the one that covers most of its data (sd if both cover the same).
+#' @param d data.table with id, interval and t
+#' @param bin_length bin length in seconds
+#' @param windows length of the window of each row, in seconds
+#' @return list with interval (one value per row) and mixed (is the row in a bin with two intervals?)
+#' @noRd
+bin_intervals <- function(d, bin_length, windows) {
+  b <- data.table::data.table(id = d$id, t = floor(d$t / bin_length) * bin_length, interval = as.character(d$interval),
+                              sd = d$interval == "sd", window = windows)
+  b[, mixed := any(sd) & !all(sd), by = .(id, t)]
+  b[mixed == TRUE, interval := if (sum(window[sd]) >= sum(window[!sd])) "sd" else "default", by = .(id, t)]
+  list(interval = b$interval, mixed = b$mixed)
+}
+
+#' Repeat the windows in proportion to their length, so that every second of a bin weighs the same in its summary
+#' @param rows row numbers
+#' @param windows length of the window of those rows, in whole seconds
+#' @noRd
+weigh_windows <- function(rows, windows) {
+  windows <- pmax(1, round(windows))
+  lengths <- unique(windows)
+  unit <- Find(function(u) all(lengths %% u == 0), seq(min(lengths), 1))
+  rep(rows, windows / unit)
 }
 
 #' Variables that are summarised in each bin, if present in the data
@@ -85,31 +108,48 @@ Y_VARS <- c(
 
 #' Bin a behavr table in time
 #'
-#' Within each fly, interval (default / SD) and time bin:
-#' * the variables in Y_VARS are summarised with FUN (e.g. the fraction of time asleep if FUN = mean)
+#' The binning of the app (Sleep analysis tab).
+#'
+#' If the SD was scored with its own parameters (see load_ethoscope_sd), a bin across its start or end is one bin, computed
+#' on all its windows, each weighing its length. Its interval is the one that covers most of it.
+#'
+#' Within each fly and time bin:
+#' * asleep, moving, interactions, max_velocity... are summarised with FUN (e.g. the fraction of time asleep if FUN = mean)
 #' * sd_on becomes TRUE if the SD was running during the whole bin
-#' * x (position in the tube) becomes pareto, see pareto_sd
-#' * p_wake and p_doze are added, see transition_probabilities
-#' * sleep_min is added (if sleep_minutes), see sleep_minutes
+#' * x (position in the tube) becomes pareto: did the fly stay in a small part of the tube?
+#' * p_wake and p_doze are added, the probabilities of leaving the inactive and the active state
+#' * sleep_min is added (if sleep_minutes), the minutes asleep
 #' * day (1 for ZT 0-24, 2 for ZT 24-48...) and phase (L for ZT 0-12, 24-36...; D for ZT 12-24, 36-48...)
 #'   are added to filter the plots
-#' @param data behavr table
+#' @param data behavr table of scored data, with id, t (seconds since ZT0) and, if there is an SD, interval
 #' @param minutes bin length in minutes
-#' @param FUN summary function
-#' @param min_transition_minutes see transition_probabilities
+#' @param FUN summary function, e.g. mean
+#' @param min_transition_minutes bins where the fly spent fewer minutes inactive (active) get no p_wake (p_doze)
 #' @param sleep_minutes add sleep_min? Only for scored data (one row per window), not for bouts
-#' @return behavr table, one row per fly, interval and bin. t is the start of the bin.
-#' @noRd
+#' @return behavr table, one row per fly and bin. t is the start of the bin.
+#' @export
 bin_dataset <- function(data, minutes, FUN, min_transition_minutes = 5, sleep_minutes = TRUE) {
   bin_length <- behavr::mins(minutes)
   d <- data.table::as.data.table(data)
   if (!"interval" %in% names(d)) d[, interval := "default"]
 
+  # bouts are not weighed: their values are summarised per bout
+  windows <- if (sleep_minutes) window_lengths(d) else rep(1, nrow(d))
+  rows <- NULL
+  if (has_sd_scoring(data) && any(d$interval == "sd")) {
+    intervals <- bin_intervals(d, bin_length, windows)
+    # a copy: the dataset is still used by the app
+    d <- data.table::copy(d)[, interval := intervals$interval]
+    if (any(intervals$mixed) && length(unique(windows[intervals$mixed])) > 1) {
+      rows <- sort(c(which(!intervals$mixed), weigh_windows(which(intervals$mixed), windows[intervals$mixed])))
+    }
+  }
+
   vars <- intersect(Y_VARS, names(d))
   has_sd <- "sd_on" %in% names(d)
   has_x <- "x" %in% names(d)
 
-  out <- d[,
+  out <- (if (is.null(rows)) d else d[rows])[,
     c(
       lapply(.SD, FUN),
       if (has_sd) list(sd_on = all(sd_on)),
@@ -122,7 +162,7 @@ bin_dataset <- function(data, minutes, FUN, min_transition_minutes = 5, sleep_mi
     out <- transition_probabilities(d, bin_length, min_transition_minutes)[out, on = c("id", "interval", "t")]
   }
   if (sleep_minutes && "asleep" %in% names(d)) {
-    out <- sleep_minutes(d, bin_length)[out, on = c("id", "interval", "t")]
+    out <- sleep_minutes(d, bin_length, windows)[out, on = c("id", "interval", "t")]
   }
   add_day_phase(out)
   data.table::setkeyv(out, "id")
@@ -140,6 +180,8 @@ add_day_phase <- function(d) {
 }
 
 #' Apply a function to each interval (default / SD) of a behavr table separately
+#'
+#' For data without SD scoring, whose interval is always default, and sessions saved before version 3.5.0.
 #' @noRd
 apply_by_interval <- function(data, FUN) {
   if (!"interval" %in% names(data)) return(FUN(data))
@@ -167,8 +209,7 @@ binDataUI <- function(id) {
 
 #' Bin a dataset in time
 #' @param summary_time_window,summary_FUN if given, they override the user inputs
-#' @param preproc_FUN function applied to the data (of each interval) before binning,
-#' e.g. bout_analysis
+#' @param preproc_FUN function applied to the data before binning, e.g. compute_bouts
 #' @noRd
 binDataServer <- function(id, input_rv, summary_time_window = NULL, summary_FUN = NULL, preproc_FUN = NULL) {
   moduleServer(
@@ -183,7 +224,7 @@ binDataServer <- function(id, input_rv, summary_time_window = NULL, summary_FUN 
         fun_name <- if (is.null(summary_FUN)) req(input$summary_FUN) else summary_FUN
 
         safely(context = "binning the data", {
-          if (!is.null(preproc_FUN)) data <- apply_by_interval(data, preproc_FUN)
+          if (!is.null(preproc_FUN)) data <- preproc_FUN(data)
           min_minutes <- if (is.null(input$min_transition_minutes) || is.na(input$min_transition_minutes)) 5 else input$min_transition_minutes
           binned <- bin_dataset(data, minutes, SUMMARY_FUNCTIONS[[fun_name]], min_minutes, sleep_minutes = is.null(preproc_FUN))
           set_dataset(output_rv, binned, input_rv$name)
@@ -207,6 +248,12 @@ duration_in_minutes <- function(data) {
   if (all(is.na(d))) return(FALSE)
   m <- if ("t" %in% names(data)) max(tapply(d, data$t, mean, na.rm = TRUE), na.rm = TRUE) else max(d, na.rm = TRUE)
   is.finite(m) && m >= 1000
+}
+
+#' Sleep bouts of a dataset, whether or not the SD was scored with its own parameters
+#' @noRd
+compute_bouts <- function(data) {
+  if (has_sd_scoring(data)) joined_bouts(data) else apply_by_interval(data, bout_analysis)
 }
 
 #' Compute sleep bouts

@@ -21,14 +21,17 @@ latency_label <- function(kind) {
 #' the first and last window recorded and the window length)
 #' @noRd
 sleep_bouts <- function(data) {
-  d <- data.table::as.data.table(data)[, .(id = as.character(id), t, asleep = as.logical(asleep))]
-  # the SD can be scored separately (interval): one row per fly and window
+  d <- data.table::as.data.table(data)
+  d <- d[, .(id = as.character(id), t, asleep = as.logical(asleep), interval = if ("interval" %in% names(d)) interval else "default")]
+  # sessions saved before version 3.5.0 may have the windows of the SD twice (interval): one row per fly and window
   d <- unique(d[!is.na(asleep)], by = c("id", "t"))
   data.table::setorderv(d, c("id", "t"))
-  d[, window := if (.N > 1) stats::median(diff(t)) else 60, by = id]
+  # the SD can be scored with its own window length
+  d[, window := window_lengths(d)]
+  d[is.na(window), window := 60]
   range <- d[, .(first = min(t), last = max(t), window = window[1]), by = id]
-  d[, run := cumsum(c(TRUE, asleep[-1] != asleep[-.N] | diff(t) > 1.5 * window[-1])), by = id]
-  bouts <- d[asleep == TRUE, .(start = t[1], duration = t[.N] - t[1] + window[1]), by = .(id, run)]
+  d[, run := cumsum(c(TRUE, asleep[-1] != asleep[-.N] | diff(t) > 1.5 * window[-.N])), by = id]
+  bouts <- d[asleep == TRUE, .(start = t[1], duration = t[.N] - t[1] + window[.N]), by = .(id, run)]
   list(bouts = bouts[, run := NULL], range = range)
 }
 

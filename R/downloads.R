@@ -40,7 +40,8 @@ DOWNLOAD_DETAILS <- list(
       "The variable on the Y axis comes first, then fraction of time asleep, sleep_min (minutes asleep in the bin),",
       "P(Wake) and P(Doze) with the minutes they are computed on (n_inactive, n_active), interactions, movement,",
       "velocity, the fraction of windows filled in because the fly was not tracked, and sd_on.",
-      "interval is sd for the bins of an SD scored with its own parameters."
+      "interval is sd for the bins of an SD scored with its own parameters (for a bin across its start or end, if the SD",
+      "covers at least half of it)."
     ),
     row = "One row per fly and bin (Sleep binning: 30 min by default); t is the start of the bin",
     from = "Sleep analysis tab"
@@ -54,7 +55,8 @@ DOWNLOAD_DETAILS <- list(
       "on its Y axis in the Sleep (binned) file, averaged over the flies (every fly weighs the same).",
       "The groups are the metadata columns, day or phase used in the plot as color, fill, group, facet...: without any, it is one average of",
       "all flies. n_flies is the number of flies with data in the bin; sd (standard deviation) and sem (standard error) are",
-      "those of the flies, empty if there is only one. interval is as in Sleep (binned)."
+      "those of the flies, empty if there is only one. interval is as in Sleep (binned): during an SD scored with its own parameters, the flies",
+      "scored with them (sd) and the others of the group (default, e.g. controls) are averaged apart, and each fly counts once per bin."
     ),
     row = "One row per group and bin (Sleep binning: 30 min by default); t is the start of the bin",
     from = "Sleep analysis tab"
@@ -399,7 +401,7 @@ export_table <- function(name, data, y = NULL, fun = "mean", groups = character(
     `sleep-binned` = {
       vars <- unique(c(if (!is.null(y) && y %in% names(d)) y, intersect(SLEEP_BINNED_VARS, names(d))))
       new_names <- vapply(vars, binned_column_name, character(1), fun = fun)
-      # interval (default / sd), after the first variable: a bin across the start or end of the SD has one row per interval
+      # interval (default / sd), after the first variable
       cols <- c("id", "t", vars[1], "interval", vars[-1])
       keep(cols, c("id", "t", new_names[1], "interval", new_names[-1]))
     },

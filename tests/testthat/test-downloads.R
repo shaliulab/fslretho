@@ -89,7 +89,7 @@ test_that("the average of flies is that of the binned file", {
   # the plotted variable, with the name of the binned file
   expect_equal(names(export_table("sleep-binned-average", binned, y = "asleep", fun = "median"))[3], "median_asleep")
   expect_equal(export_table("sleep-binned-average", binned, y = "p_wake")$p_wake, binned[order(t), mean(p_wake), by = t]$V1)
-  # a bin across the start of the SD has one row per interval, as the binned file
+  # flies scored with the SD parameters and the others are averaged apart
   two <- rbind(binned, data.table::copy(binned)[t == 0][, interval := "sd"])
   expect_equal(nrow(export_table("sleep-binned-average", two, y = "asleep")), 7)
   # a metadata column with the name of a result

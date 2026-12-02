@@ -1,3 +1,13 @@
+fslretho 3.5.0
+---------------------------------------------------------------------
+
+* Results change with "Use different parameters during SD": only the SD scoring counts during the SD. Until now the windows of the SD were in the data twice, scored with the default and with the SD parameters, and the plots and bouts used both. Now every window of a fly is in the data once: during the SD scored with the SD parameters, and the rest of the time with the default ones. Sessions saved with this option must be loaded again from the Load tab: the app warns when one is opened. Without the option, for controls and for DAM data, nothing changes.
+* The window that starts at the SD start has the SD scoring, and the one that starts at the SD end the default scoring. If the SD does not start or end at a multiple of both window lengths, the scoring changes at the next multiple inside the SD. SDs with several date ranges are scored with the SD parameters in all of them (until now, only in the first). Parts of the SD without data in the SD scoring are left empty.
+* Binned data has one row per fly and bin, also for the bins across the start or end of the SD: they are computed on all their windows, each weighing its length, and their interval is the one that covers most of the bin. A bout across the start or end of the SD is one bout.
+* The metadata has a new column with this option, sd_scored: TRUE for the flies with SD, FALSE for those without.
+* With this option, window lengths that are not a multiple of 10 s (5, 15, 25...) no longer lose windows because of the SD in-progress annotation.
+* New functions load_ethoscope_sd and bin_dataset, used by the reproducibility script when the SD has its own parameters.
+
 fslretho 3.4.0
 ---------------------------------------------------------------------
 

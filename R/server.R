@@ -26,7 +26,7 @@ server <- function(input, output, session) {
   ## Bin ----
   sleep_data <- binDataServer("sleepBin", loaded_data)
   interactions_data <- binDataServer("interactionsBin", loaded_data, summary_time_window = 30, summary_FUN = "mean")
-  bout_data <- binDataServer("boutBin", loaded_data, preproc_FUN = bout_analysis)
+  bout_data <- binDataServer("boutBin", loaded_data, preproc_FUN = compute_bouts)
 
   ## Plot ----
   premadePlotsServer("premadePlots", sleep_data, interactions_data)

@@ -183,6 +183,13 @@ sessionsServer <- function(id, loaded, user = reactive(NULL), restore_selection 
           s <- parse_session_value(input$session)
           d <- readRDS(file.path(sessions_dir(s$where, user()), paste0(s$name, ".rds")))
           set_dataset(output_rv, d$data, d$name, d$query)
+          if (has_double_sd_scoring(d$data)) {
+            showNotification(
+              paste("This session was saved by a version before 3.5.0, with different parameters during SD: its data has the SD",
+                    "scored twice (default and SD parameters). Load the flies again in the Load tab to keep only the SD scoring."),
+              type = "warning", duration = NULL
+            )
+          }
           if (!is.null(d$query)) {
             restore_selection(d$query)
             showNotification(
