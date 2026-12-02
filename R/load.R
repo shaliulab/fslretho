@@ -475,7 +475,8 @@ loadDataUI <- function(id) {
         ),
         uiOutput(ns("source_info")),
         radioButtons(ns("source"), label = "Ethoscope data", inline = TRUE,
-                     choices = c("On this computer" = "local", "Remote (download what is needed)" = "remote")),
+                     choices = c("On this computer" = "local", "Remote (download what is needed)" = "remote"),
+                     selected = "remote"),
         conditionalPanel(
           condition = sprintf("input['%s'] == 'remote'", ns("source")),
           textInput(ns("remote_dir"), label = "Remote ethoscope database (with an index.txt)", value = "")
