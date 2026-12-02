@@ -15,12 +15,12 @@ test_that("downloads have id, t and a descriptive value column", {
     sleep_min = 15, is_interpolated = 0, sd_on = c(FALSE, TRUE)
   )
   out <- export_table("sleep-binned", full, y = "p_doze", fun = "mean")
-  expect_equal(names(out), c("id", "t", "interval", "p_doze", "fraction_of_time_asleep", "sleep_min", "p_wake",
+  expect_equal(names(out), c("id", "t", "p_doze", "interval", "fraction_of_time_asleep", "sleep_min", "p_wake",
                              "n_inactive", "n_active", "mean_sd_interactions_per_window", "fraction_of_time_moving",
                              "fraction_of_windows_interpolated", "sd_on"))
   # only the variables summarised with the summary function change name
-  expect_equal(names(export_table("sleep-binned", full, y = "asleep", fun = "max"))[4:7],
-               c("max_asleep", "sleep_min", "p_wake", "n_inactive"))
+  expect_equal(names(export_table("sleep-binned", full, y = "asleep", fun = "max"))[3:7],
+               c("max_asleep", "interval", "sleep_min", "p_wake", "n_inactive"))
   expect_equal(out$interval, c("default", "sd"))
   expect_equal(names(export_table("bouts", data.table::data.table(id = "a", t = 0, duration = 60, asleep = TRUE), y = "duration")),
                c("id", "t", "mean_bout_duration_s"))

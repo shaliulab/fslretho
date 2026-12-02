@@ -297,10 +297,10 @@ export_table <- function(name, data, y = NULL, fun = "mean") {
     name,
     `sleep-binned` = {
       vars <- unique(c(if (!is.null(y) && y %in% names(d)) y, intersect(SLEEP_BINNED_VARS, names(d))))
-      # interval (default / sd): a bin across the start or end of the SD has one row per interval
-      keys <- c("id", "t", "interval")
       new_names <- vapply(vars, binned_column_name, character(1), fun = fun)
-      keep(c(keys, vars), c(keys, new_names))
+      # interval (default / sd), after the first variable: a bin across the start or end of the SD has one row per interval
+      cols <- c("id", "t", vars[1], "interval", vars[-1])
+      keep(cols, c("id", "t", new_names[1], "interval", new_names[-1]))
     },
     `bouts` = {
       if (is.null(y) || !y %in% names(d)) y <- "duration"
