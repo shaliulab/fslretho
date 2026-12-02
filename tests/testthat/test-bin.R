@@ -108,3 +108,75 @@ test_that("the median of logical values works with any number of windows per bin
   behavr::setbehavr(d, data.table::data.table(id = "a", key = "id"))
   expect_equal(bin_dataset(d, 5, SUMMARY_FUNCTIONS$median)$asleep, c(1, 0.5))
 })
+
+test_that("only the sleep bouts are used, and the wake bouts separate them", {
+  d <- data.table::data.table(id = rep(c("a", "b"), each = 720), t = rep(seq(0, 7190, by = 10), 2), interval = "default")
+  # a: asleep 0-600, 900-1500 and 3000-7200 (end of the data). b: never
+  d[, asleep := id == "a" & (t < 600 | (t >= 900 & t < 1500) | t >= 3000)]
+  data.table::setkey(d, id)
+  behavr::setbehavr(d, data.table::data.table(id = c("a", "b"), key = "id"))
+  expect_equal(nrow(all_bouts(d)), 6)
+  for (sd_scored in c(FALSE, TRUE)) {
+    if (sd_scored) behavr::setmeta(d, data.table::copy(behavr::meta(d))[, sd_scored := TRUE])
+    b <- compute_bouts(d)
+    expect_true(behavr::is.behavr(b))
+    expect_equal(as.character(b$id), rep("a", 3))
+    expect_equal(b$t, c(0, 900, 3000))
+    # the last one is cut by the end of the data: up to the start of the last window
+    expect_equal(b$duration, c(600, 600, 4190))
+    expect_false("asleep" %in% names(b))
+    binned <- bin_dataset(b, 30, mean, sleep_minutes = FALSE)
+    expect_equal(binned$t, c(0, 1800))
+    expect_equal(binned$duration, c(600, 4190))
+  }
+  # flies that never sleep
+  none <- bin_dataset(compute_bouts(d[id == "b"]), 30, mean, sleep_minutes = FALSE)
+  expect_equal(nrow(none), 0)
+  expect_equal(nrow(bouts_shown(b, none, 1800)), 0)
+})
+
+test_that("the file with one row per bout gives the binned one", {
+  dt <- scored()
+  dt[, interval := "default"]
+  bouts <- compute_bouts(dt)
+  for (minutes in c(30, 45)) for (fun in c("mean", "median", "max")) {
+    binned <- bin_dataset(bouts, minutes, SUMMARY_FUNCTIONS[[fun]], sleep_minutes = FALSE)
+    # all, and with a filter of the plot
+    for (shown in list(data.table::as.data.table(binned), data.table::as.data.table(binned)[day == 2 & phase == "D"])) {
+      file <- export_table("bouts-one-per-row", bouts_shown(bouts, shown, minutes * 60))
+      expect_equal(names(file), c("id", "t", "bout_duration_s"))
+      again <- file[, .(x = SUMMARY_FUNCTIONS[[fun]](bout_duration_s)), by = .(id, t = floor(t / (minutes * 60)) * minutes * 60)]
+      expected <- export_table("bouts", shown, y = "duration", fun = fun)
+      data.table::setorderv(again, c("id", "t"))
+      data.table::setorderv(expected, c("id", "t"))
+      expect_equal(as.character(again$id), as.character(expected$id))
+      expect_equal(again$t, expected$t)
+      expect_equal(again$x, expected[[3]])
+    }
+  }
+  expect_gt(nrow(file), 3)
+})
+
+test_that("the bouts listed follow the bout binning and the filters of the plot", {
+  dt <- scored()
+  dt[, interval := "default"]
+  input_rv <- dataset_rv()
+  testServer(function(id) {
+    moduleServer(id, function(input, output, session) {
+      binned <- binDataServer("bin", input_rv, preproc_FUN = compute_bouts)
+      plot_rv <- dataset_rv()
+      listed <- boutsShownServer("listed", plot_rv, binned)
+    })
+  }, {
+    session$setInputs(`bin-summary_time_window` = 30, `bin-summary_FUN` = "mean")
+    set_dataset(input_rv, dt, "my.csv")
+    session$flushReact()
+    expect_equal(binned$bin_length, 1800)
+    set_dataset(plot_rv, data.table::as.data.table(binned$data), "my.csv")
+    session$flushReact()
+    expect_equal(nrow(listed$data), nrow(compute_bouts(dt)))
+    set_dataset(plot_rv, data.table::as.data.table(binned$data)[day == 2], "my.csv")
+    session$flushReact()
+    expect_true(nrow(listed$data) > 0 && all(listed$data$t >= 86400))
+  })
+})

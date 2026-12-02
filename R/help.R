@@ -213,9 +213,10 @@ help_binning <- function() {
     ),
     tags$h4("Bouts"),
     tags$p(
-      "A bout is a run of consecutive windows in the same state. The bout analysis lists every sleep and wake bout with its ",
+      "A sleep bout is a run of consecutive windows asleep. The bout analysis finds every sleep bout with its ",
       tags$code("duration"), " (seconds) and start time, and bins them by start time: ",
-      tags$code("duration"), " is then the average length of the bouts that started in the bin."
+      tags$code("duration"), " is then the average length of the sleep bouts that started in the bin. Wake bouts separate the sleep bouts, ",
+      "and are not averaged (they were until version 3.4.0). Bouts cut by the start or the end of the data are counted with the part recorded."
     ),
     tags$h4("One value per fly"),
     tags$p(
@@ -313,7 +314,8 @@ help_other <- function() {
         "P(Wake), P(Doze) and interactions (mean number per window), each with its own number of flies (_n), _sd and _sem: flies without P(Wake)",
         "or P(Doze) in a bin are left out of its mean."
       )),
-      list("Sleep bouts", "The data of the Bout analysis plot, with its filters."),
+      list("Sleep bouts (binned)", "The data of the Bout analysis plot, with its filters: the mean duration of the sleep bouts that start in each bin."),
+      list("Sleep bouts (one row per bout)", "The same sleep bouts before binning: when each one starts (t) and its duration, in seconds."),
       list("Sleep summary", paste(
         "One row per fly and day, with the minutes asleep in the light phase (sleep_min_L, ZT 0-12), in the dark phase (sleep_min_D, ZT 12-24)",
         "and their sum (sleep_min). Day 1 is ZT 0-24. Empty: no data in that phase. data_min_L and data_min_D are the minutes of data in each",

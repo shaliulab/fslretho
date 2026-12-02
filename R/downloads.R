@@ -5,7 +5,8 @@ DOWNLOADS <- c(
   `sleep-binned-average` = "Sleep (binned, average of flies)",
   `sleep-scored` = "Sleep (scored, one row per window)",
   `raw-data` = "Raw data (Raw tab)",
-  `bouts` = "Sleep bouts (as plotted)",
+  `bouts` = "Sleep bouts (binned, as plotted)",
+  `bouts-one-per-row` = "Sleep bouts (one row per bout)",
   `sleep-summary` = "Sleep summary (one row per fly and day)",
   `sleep-summary-flies` = "Sleep summary (one row per fly, as plotted)",
   `bouts-summary` = "Sleep bouts summary",
@@ -94,14 +95,28 @@ DOWNLOAD_DETAILS <- list(
     from = "Raw tab"
   ),
   bouts = list(
-    title = "Sleep bouts",
+    title = "Sleep bouts (binned)",
     summary = "Mean duration of the sleep bouts in time bins",
     needs = "Open the Bout analysis tab first",
     description = paste(
       "The data of the Bout analysis plot, with its filters: the mean duration (in seconds) of the sleep bouts",
-      "starting in every bin. Bins in which no bout starts have no row."
+      "starting in every bin. Bins in which no bout starts have no row. Wake bouts are not counted."
     ),
     row = "One row per fly and bin with a bout (Bout binning: 30 min by default)",
+    from = "Bout analysis tab"
+  ),
+  `bouts-one-per-row` = list(
+    title = "Sleep bouts (one row per bout)",
+    summary = "Start and duration of every sleep bout, not binned",
+    needs = "Open the Bout analysis tab first",
+    description = paste(
+      "Every sleep bout of every fly: t is when it starts (not rounded to a bin) and bout_duration_s how long it lasts, both in seconds.",
+      "They are the bouts in the bins of the Bout analysis plot, with its filters: averaged by the bin in which they start, they give",
+      "Sleep bouts (binned). Bouts cut by the start or the end of the data are kept, so their real duration is longer:",
+      "one under way when the recording (or the data kept by the alignment on the SD) starts has the first time of the data as t,",
+      "and the last bout of a fly ends at the start of its last window."
+    ),
+    row = "One row per fly and sleep bout",
     from = "Bout analysis tab"
   ),
   `sleep-summary` = list(
@@ -456,6 +471,7 @@ export_table <- function(name, data, y = NULL, fun = "mean", groups = character(
       if (is.null(y) || !y %in% names(d)) y <- "duration"
       keep(c("id", "t", y), c("id", "t", binned_column_name(y, fun)))
     },
+    `bouts-one-per-row` = keep(c("id", "t", "duration"), c("id", "t", "bout_duration_s")),
     `sleep-scored` = keep(c("id", "t", "asleep")),
     `raw-data` = keep(c("id", "t", "x", "y"), c("id", "t", "x_position", "y_position")),
     `sleep-summary` = keep(c("id", "day", "sleep_min_L", "sleep_min_D", "sleep_min", "data_min_L", "data_min_D")),

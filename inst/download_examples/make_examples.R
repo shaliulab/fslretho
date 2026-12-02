@@ -32,7 +32,8 @@ meta <- behavr::meta(scored)
 first_fly <- as.character(meta$id[1])
 
 sleep_binned <- bin_dataset(scored, 30, mean)
-bouts <- bin_dataset(apply_by_interval(scored, bout_analysis), 30, mean, sleep_minutes = FALSE)
+all_sleep_bouts <- compute_bouts(scored)
+bouts <- bin_dataset(all_sleep_bouts, 30, mean, sleep_minutes = FALSE)
 sleep_summary <- summarise_flies(sleep_binned, meta, "asleep", "total")
 setattr(sleep_summary, "value_label", summary_label("asleep", "total"))
 bouts_summary <- summarise_flies(bouts, meta, "duration", "total")
@@ -45,6 +46,7 @@ raw <- load_raw_fly(meta[id == first_fly], c(0, 7 * 24), 100)
 
 datasets <- list(
   `sleep-binned` = sleep_binned, `sleep-binned-average` = sleep_binned, `sleep-scored` = scored, `raw-data` = raw, `bouts` = bouts,
+  `bouts-one-per-row` = bouts_shown(all_sleep_bouts, bouts, 1800),
   `sleep-summary` = sleep_by_day(sleep_binned, scored), `sleep-summary-flies` = sleep_summary, `bouts-summary` = bouts_summary, `sleep-latency` = latency,
   `periodogram` = periodogram, `spectrogram` = spectrogram
 )

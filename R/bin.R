@@ -209,7 +209,8 @@ binDataUI <- function(id) {
 
 #' Bin a dataset in time
 #' @param summary_time_window,summary_FUN if given, they override the user inputs
-#' @param preproc_FUN function applied to the data before binning, e.g. compute_bouts
+#' @param preproc_FUN function applied to the data before binning, e.g. compute_bouts. Its result is then in the slot
+#' unbinned of the dataset returned, and the length of the bins (seconds) in bin_length
 #' @noRd
 binDataServer <- function(id, input_rv, summary_time_window = NULL, summary_FUN = NULL, preproc_FUN = NULL) {
   moduleServer(
@@ -224,7 +225,11 @@ binDataServer <- function(id, input_rv, summary_time_window = NULL, summary_FUN 
         fun_name <- if (is.null(summary_FUN)) req(input$summary_FUN) else summary_FUN
 
         safely(context = "binning the data", {
-          if (!is.null(preproc_FUN)) data <- preproc_FUN(data)
+          if (!is.null(preproc_FUN)) {
+            data <- preproc_FUN(data)
+            output_rv$unbinned <- data
+            output_rv$bin_length <- behavr::mins(minutes)
+          }
           min_minutes <- if (is.null(input$min_transition_minutes) || is.na(input$min_transition_minutes)) 5 else input$min_transition_minutes
           binned <- bin_dataset(data, minutes, SUMMARY_FUNCTIONS[[fun_name]], min_minutes, sleep_minutes = is.null(preproc_FUN))
           set_dataset(output_rv, binned, input_rv$name)
@@ -250,10 +255,56 @@ duration_in_minutes <- function(data) {
   is.finite(m) && m >= 1000
 }
 
-#' Sleep bouts of a dataset, whether or not the SD was scored with its own parameters
+#' Sleep and wake bouts of a dataset, whether or not the SD was scored with its own parameters
+#' @noRd
+all_bouts <- function(data) {
+  if (has_sd_scoring(data)) joined_bouts(data) else apply_by_interval(data, bout_analysis)
+}
+
+#' Sleep bouts of a dataset: one row per bout, with t (its start), duration (seconds) and interval
+#'
+#' The wake bouts are left out after finding all of them, as they separate the sleep bouts.
 #' @noRd
 compute_bouts <- function(data) {
-  if (has_sd_scoring(data)) joined_bouts(data) else apply_by_interval(data, bout_analysis)
+  bouts <- all_bouts(data)
+  bouts <- bouts[bouts$asleep %in% TRUE]
+  bouts[, asleep := NULL]
+  bouts[]
+}
+
+#' The sleep bouts in the bins shown in the bout plot, for the download with one row per bout
+#' @param bouts see compute_bouts
+#' @param shown data of the plot, with its filters: id and t (start of each bin)
+#' @param bin_length length of those bins, in seconds
+#' @return data.table with id, t (start of the bout) and duration, in seconds
+#' @noRd
+bouts_shown <- function(bouts, shown, bin_length) {
+  b <- data.table::as.data.table(bouts)[, .(id = as.character(id), bin = floor(t / bin_length) * bin_length, t, duration)]
+  shown <- unique(data.table::as.data.table(shown)[, .(id = as.character(id), bin = as.numeric(t))])
+  b <- b[shown, on = c("id", "bin"), nomatch = NULL]
+  data.table::setorderv(b, c("id", "t"))
+  b[, bin := NULL]
+  b[]
+}
+
+#' @param plot_rv dataset shown in the bout plot (filtered binned bouts)
+#' @param bouts_rv the binned bouts (binDataServer with preproc_FUN)
+#' @return dataset with the bouts shown, one row per bout
+#' @noRd
+boutsShownServer <- function(id, plot_rv, bouts_rv) {
+  moduleServer(
+    id,
+    function(input, output, session) {
+      output_rv <- dataset_rv()
+      observeEvent(plot_rv$data, {
+        req(bouts_rv$unbinned)
+        safely(context = "listing the sleep bouts", {
+          set_dataset(output_rv, bouts_shown(bouts_rv$unbinned, plot_rv$data, bouts_rv$bin_length), plot_rv$name)
+        })
+      })
+      output_rv
+    }
+  )
 }
 
 #' Compute sleep bouts

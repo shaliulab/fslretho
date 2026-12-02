@@ -72,7 +72,7 @@ test_that("the part of the SD without SD scoring is left empty", {
   expect_equal(nrow(plain(out)[t >= 3600 & t < 7200]), 0)
   expect_equal(nrow(out), 3 * 360)
   # the gap is not part of a bout, nor of the minutes asleep
-  bouts <- plain(compute_bouts(out))
+  bouts <- plain(all_bouts(out))
   expect_equal(bouts$t, c(0, 7200))
   expect_equal(bouts$duration, c(3600, 7190)) # the last bout of a fly ends at the start of its last window, as in sleepr
   expect_equal(sleep_bouts(out)$bouts$duration, c(3600, 7200))
@@ -126,7 +126,7 @@ test_that("a bout across the start or end of the SD is one bout", {
     d <- double_scored(sd = c(3600, 7200), w = w)
     d[, asleep := t >= 3000 & t < 9000 & !(t >= 5400 & t < 6000)]
     out <- keep_one_scoring(d, ranges(3600, 7200), w)
-    b <- compute_bouts(out)
+    b <- all_bouts(out)
     expect_true(behavr::is.behavr(b))
     expect_equal(b$t, c(0, 3000, 5400, 6000, 9000))
     expect_equal(b$duration, c(3000, 2400, 600, 3000, 5400 - 10))
