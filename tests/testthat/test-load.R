@@ -127,6 +127,9 @@ test_that("the data available for each fly is listed", {
   expect_true(all(a$to > a$from))
   expect_true(all(a$fps > 0))
   expect_equal(a$region_id, 1:2)
+  # as the header of the column says
+  expect_equal(a$fps, a$rows / (as.numeric(difftime(a$to, a$from, units = "hours")) * 3600), tolerance = 1e-4)
+  expect_match(as.character(flies_table(a, a$id, "selection", 1)), "<th>Average frames per second (rows / (hours * 3600))</th>", fixed = TRUE)
 
   dam <- load_dataset(
     upload(c("file,start_datetime,stop_datetime,region_id", "M064.txt,2017-07-01 08:00:00,2017-07-03,1"))$datapath,

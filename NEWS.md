@@ -1,3 +1,8 @@
+fslretho 3.2.1
+---------------------------------------------------------------------
+
+* Load tab: the column "Frames per second" is now called "Average frames per second (rows / (hours * 3600))". Its values are the same.
+
 fslretho 3.2.0
 ---------------------------------------------------------------------
 

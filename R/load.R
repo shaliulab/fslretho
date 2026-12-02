@@ -438,7 +438,7 @@ flies_table <- function(flies, selected, input_id, token) {
     `data-input` = input_id, `data-token` = token,
     tags$thead(tags$tr(
       tags$th(""), tags$th("Row"), tags$th("Machine"), tags$th("ROI"), tags$th("Fly"), tags$th("From"), tags$th("To"),
-      tags$th("Hours"), tags$th("Rows"), tags$th("Frames per second"), tags$th("Status")
+      tags$th("Hours"), tags$th("Rows"), tags$th("Average frames per second (rows / (hours * 3600))"), tags$th("Status")
     )),
     tags$tbody(lapply(seq_len(nrow(flies)), function(i) {
       f <- flies[i]
@@ -822,7 +822,7 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
           ),
           tags$div(style = "overflow-x: auto;", flies_table(f, sel, ns("selection"), token())),
           helpText("Times are in GMT, as recorded by the ethoscopes / DAM system. Rows are the raw observations",
-                   "(ethoscope frames; DAM minutes, known once loaded); frames per second is the number of rows divided",
+                   "(ethoscope frames; DAM minutes, known once loaded); the average frames per second is the number of rows divided",
                    "by the time between the first and the last one. Row is the row of the metadata file, as numbered in Excel.")
         )
       })
