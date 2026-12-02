@@ -169,6 +169,27 @@ has_double_sd_scoring <- function(data) {
   "interval" %in% names(data) && any(data$interval == "sd") && !has_sd_scoring(data)
 }
 
+#' May an ethoscope dataset (a saved session) lack windows, because it was scored with a window length that is not a multiple of 10 s?
+#'
+#' Until version 3.4.0 the window length could be 5, 15, 25... s. The SD in-progress annotation works in steps of 10 s, so
+#' only the windows that start at a multiple of 10 s were kept (repeated, with 5 s): data scored every 15 s looks as
+#' if it was every 30 s. The length is not in the session, but the windows lost leave a trace: the state (asleep) can only
+#' change in a window where the fly moves, or after it, unless that window is missing.
+#' @noRd
+windows_incomplete <- function(data) {
+  if (is.null(data) || !all(c("id", "t") %in% names(data)) || is_dam_dataset(data)) return(FALSE)
+  d <- data.table::as.data.table(data)
+  d <- d[, .(id = as.character(id), t, interval = if ("interval" %in% names(d)) interval else "default",
+             asleep = if ("asleep" %in% names(d)) asleep else NA, moving = if ("moving" %in% names(d)) moving else NA)]
+  d[, window := window_lengths(d)]
+  # 35, 45 and 55 s look like 70, 90 and 110 s, and the longest window is 60 s
+  if (any(d$window %% 10 != 0 | d$window > 60, na.rm = TRUE)) return(TRUE)
+  changes <- d[, .(changed = asleep[-1] != asleep[-.N] & diff(t) <= 1.5 * window[-.N], still = !moving[-1] & !moving[-.N]),
+               by = .(id, interval)][changed == TRUE]
+  # none in complete data, 10-20% of the changes in data without half of the windows
+  nrow(changes) > 0 && mean(changes$still, na.rm = TRUE) > 0.02
+}
+
 #' Length of the window of each row, in seconds
 #'
 #' It is the usual spacing of t of each fly and interval, as the SD can be scored with its own window length.

@@ -23,7 +23,8 @@ scoringInputs <- function(ns, suffix = "") {
     ),
     sliderInput(
       id("time_window_length"), label = "Window length (s)",
-      min = 5, max = 60, value = 10, step = 5, width = "100%"
+      # only multiples of 10 s: see windows_incomplete
+      min = 10, max = 60, value = 10, step = 10, width = "100%"
     ),
     numericInput(
       id("masking_duration"), label = "Ignore movement after an interaction (s)",

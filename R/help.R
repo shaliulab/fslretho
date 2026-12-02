@@ -120,7 +120,7 @@ help_scoring <- function() {
       " when it has not moved for at least the minimum time immobile (classically 5 minutes)."
     ),
     help_table(list(
-      list("Window length", "Length (s) of the windows the data is split into (default 10 s). Each window is scored as moving or not moving."),
+      list("Window length", "Length (s) of the windows the data is split into (default 10 s). Each window is scored as moving or not moving. Only multiples of 10 s are offered, because the SD in-progress annotation works in steps of 10 s: other lengths lost or repeated half of the windows (until version 3.4.0 they could be chosen)."),
       list("Movement threshold (velocity correction coefficient)",
            "A window is scored as moving if, between two consecutive frames, the fly moved more than this fraction of the tube width. Lower values detect smaller movements (less sleep); higher values ignore them (more sleep). Default 0.0048."),
       list("Minimum time immobile", "Time (s) a fly must stay immobile to be considered asleep. 300 s is the standard 5 minute rule."),

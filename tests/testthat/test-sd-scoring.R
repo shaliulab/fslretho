@@ -199,8 +199,38 @@ test_that("recordings are loaded with every window once", {
                  c(rep(c(zt(19), zt(26)) + step, 2), rep(c(zt(22, 10), zt(28)), 2)))
     expect_true(all(bin_dataset(out, 30, mean)$sleep_min <= 30))
   }
-  # window lengths that are not a multiple of 10 s lose no windows
+  # nor do window lengths that are not a multiple of 10 s (not offered by the app) lose windows here
   out <- load(time_window_length = 25, velocity_correction_coef_sd = 0.0048, min_time_immobile_sd = 60, time_window_length_sd = 15,
               intervals = list(interval_sd = "SD"))
   for (fly in as.character(behavr::meta(out)$id)) expect_tiled(out[id == fly], c(25, 15))
+})
+
+test_that("the window lengths offered lose no windows, and sessions with the others are recognised", {
+  result_dir <- tempfile("results")
+  write_recording(result_dir, "101", "ETHOSCOPE_101", "2023-04-14_09-30-00", 40, "2023-04-14 19:00:00 > 2023-04-14 22:10:00")
+  metadata <- tempfile(fileext = ".csv")
+  writeLines(c("machine_name,date,region_id,reference_hour", "ETHOSCOPE_101,2023-04-14,1,7", "ETHOSCOPE_101,2023-04-14,2,7"), metadata)
+  load <- function(w, sd = NULL) {
+    params <- list(velocity_correction_coef = 0.0048, min_time_immobile = 300, time_window_length = w, curate = TRUE,
+                   FUN = unname(ANNOTATIONS[c("sleep annotation", "SD in-progress annotation")]))
+    if (!is.null(sd)) params <- c(params, list(velocity_correction_coef_sd = 0.0048, min_time_immobile_sd = 60,
+                                               time_window_length_sd = sd, intervals = list(interval_sd = "SD")))
+    suppressWarnings(load_dataset(metadata, "local", "", result_dir, "", params)$data)
+  }
+  for (w in seq(10, 60, by = 10)) {
+    out <- load(w)
+    for (fly in as.character(behavr::meta(out)$id)) expect_tiled(out[id == fly], c(w, w))
+    expect_false(windows_incomplete(out))
+    out <- load(10, w)
+    for (fly in as.character(behavr::meta(out)$id)) expect_tiled(out[id == fly], c(10, w))
+    expect_false(windows_incomplete(out))
+  }
+  # every 70 s
+  expect_true(windows_incomplete(load(35)))
+  # scored every 10 s, without half of the windows: it looks as if it was every 20 s
+  d <- suppressMessages(sleepr::sleep_annotation(behavr::toy_ethoscope_data(seed = 2, duration = behavr::days(2)), time_window_length = 10))
+  expect_false(windows_incomplete(d))
+  expect_true(windows_incomplete(d[t %% 20 == 0]))
+  expect_false(windows_incomplete(NULL))
+  expect_false(windows_incomplete(d[, .(id, t)]))
 })
