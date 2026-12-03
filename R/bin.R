@@ -301,7 +301,7 @@ boutsShownServer <- function(id, plot_rv, bouts_rv) {
         safely(context = "listing the sleep bouts", {
           set_dataset(output_rv, bouts_shown(bouts_rv$unbinned, plot_rv$data, bouts_rv$bin_length), plot_rv$name)
         })
-      })
+      }, priority = 1) # before the values per fly, which are computed from these bouts
       output_rv
     }
   )

@@ -62,8 +62,8 @@ server <- function(input, output, session) {
   sleep_days <- sleepByDayServer("sleepDays", sleep_plot, loaded_data)
   sleep_latency_rv <- sleepLatencyServer("sleepLatency", sleep_plot, loaded_data)
   bouts_listed <- boutsShownServer("boutsShown", bout_plot, bout_data)
-  bout_summary <- flySummaryServer("boutSummary", bout_plot, loaded_data, vars = "duration", plot_y = bout_y)
-  bout_durations <- boutDurationsServer("boutDurations", bout_summary, bouts_listed, bout_data, bout_plot, loaded_data)
+  bout_summary <- flySummaryServer("boutSummary", bout_plot, loaded_data, vars = "duration", plot_y = bout_y, bouts_rv = bouts_listed)
+  bout_durations <- boutDurationsServer("boutDurations", bout_summary, bout_plot, loaded_data)
 
   ## Period ----
   # the period analysis uses the sleep data with the filters of the sleep plot

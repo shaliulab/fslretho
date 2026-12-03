@@ -155,11 +155,11 @@ DOWNLOAD_DETAILS <- list(
     needs = "Open the Bout analysis tab first",
     description = paste(
       "Duration of the sleep bouts of every fly, in minutes, with the filters of the Bout analysis plot and over the period chosen below it.",
-      "mean_bout_duration_minutes is the value of the bar plot: the average of the time bins of the Sleep bouts (binned) file, in which",
-      "every bin with a bout weighs the same. It is not the mean of all the bouts: a bout alone in its bin weighs more than one that shares it.",
-      "max_bout_duration_minutes and min_bout_duration_minutes are the longest and the shortest of the single bouts, those of the",
-      "Sleep bouts (one row per bout) file. With the light or the dark phase, a bout belongs to the phase of the bin in which it starts, even if",
-      "it ends in the other one. Bouts cut by the start or the end of the data count with the part recorded.",
+      "mean_bout_duration_minutes is the value of the bar plot: the mean of all the sleep bouts of the fly, those of the Sleep bouts",
+      "(one row per bout) file, each weighing the same. max_bout_duration_minutes and min_bout_duration_minutes are the longest and the",
+      "shortest of the same bouts. None of them depends on the length of the bins or the Summary function of Bout binning, so the mean is",
+      "not the average of the Sleep bouts (binned) file (it was until version 3.6.0). With the light or the dark phase, a bout belongs to",
+      "the phase in which it starts, even if it ends in the other one. Bouts cut by the start or the end of the data count with the part recorded.",
       "Flies without sleep bouts have empty values."
     ),
     row = "One row per fly",

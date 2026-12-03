@@ -223,7 +223,9 @@ help_binning <- function() {
       "The bar plot at the bottom of the Sleep and Bout tabs shows one bar per fly, computed on the data of the plot above ",
       "(with its filters). Flies are sorted by date, machine and ROI; hover a bar to see which fly it is. For sleep, the value ",
       "is minutes of sleep: over the whole period shown, per day, or in the light (ZT 0-12) or dark (ZT 12-24) phase per day. ",
-      "For bouts it is the mean bout duration, and for other variables (P(Wake), activity...) their average over the period."
+      "For bouts it is the mean duration of all the sleep bouts of the fly that start in the period, each weighing the same, so it does not ",
+      "depend on Bout binning (until version 3.6.0 it was the average of the bins). For other variables (P(Wake), activity...) it is the ",
+      "average of the bins over the period."
     ),
     tags$h4("Sleep latency"),
     tags$p(
@@ -323,8 +325,8 @@ help_other <- function() {
       )),
       list("Sleep summary, as plotted", "One row per fly: the bars at the bottom of the Sleep analysis tab."),
       list("Sleep bouts summary", paste(
-        "One row per fly, in minutes: the mean duration of its sleep bouts (the bars at the bottom of the Bout analysis tab, which average the",
-        "time bins), and its longest (max) and shortest (min) sleep bout."
+        "One row per fly, in minutes: the mean duration of its sleep bouts (the bars at the bottom of the Bout analysis tab), its longest (max)",
+        "and its shortest (min) one. Every bout weighs the same, whatever the bins."
       )),
       list("Raw data", "The raw data of the fly last plotted in the Raw tab."),
       list("Periodogram / Spectrogram", "The results of the Period analysis tab.")

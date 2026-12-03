@@ -105,7 +105,9 @@ get_body <- function() {
       tab("raw", rawPlotsUI("rawPlots")),
       tab("premade", premadePlotsUI("premadePlots")),
       tab("sleep", esquisseModuleUI("sleepPlot"), flySummaryUI("sleepSummary"), sleepLatencyUI("sleepLatency")),
-      tab("bout", esquisseModuleUI("boutPlot"), flySummaryUI("boutSummary")),
+      tab("bout", esquisseModuleUI("boutPlot"), flySummaryUI(
+        "boutSummary", "The duration is the mean of all the sleep bouts of the fly, each weighing the same: it does not depend on Bout binning."
+      )),
       tab("period", periodAnalysisUI("periodAnalysis")),
       tab("downloads", downloadCardsUI("downloads")),
       tab("reproducibility", reproducibilityModuleUI("reproducibility")),

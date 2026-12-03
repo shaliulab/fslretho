@@ -43,12 +43,21 @@ bin_spacing <- function(t) {
   if (!is.finite(bin) || bin <= 0) 60 else bin
 }
 
-#' Value of a variable for every fly over a period
+#' Add the metadata to a table with one row per fly, and sort it (see sorted_flies)
+#' @noRd
+add_fly_metadata <- function(out, meta) {
+  meta <- data.table::as.data.table(meta)
+  meta <- meta[, !sapply(meta, is.list), with = FALSE]
+  out <- meta[out, on = "id"]
+  out[, id := factor(as.character(id), levels = intersect(sorted_flies(meta), as.character(id)))]
+  out[order(id)]
+}
+
+#' Value of a variable for every fly over a period (for the duration of the bouts, see summarise_bouts)
 #'
 #' @param data binned data (one row per fly and bin, t in seconds since ZT0), as filtered in the plot above
 #' @param meta metadata of the flies, added to the result
-#' @param var variable: for asleep, the minutes of sleep; for duration (bouts), the mean bout length in minutes;
-#' otherwise the mean of the variable
+#' @param var variable: for asleep, the minutes of sleep; otherwise the mean of the variable
 #' @param period one of SUMMARY_PERIODS
 #' @return data.table with the metadata, value, and hours (amount of data used for each fly)
 #' @noRd
@@ -62,7 +71,6 @@ summarise_flies <- function(data, meta, var, period = "total") {
   out <- d[, .(
     hours = .N * bin / 3600,
     value = if (var == "asleep") sum(get(var)) * bin / 60
-            else if (var == "duration") mean(get(var)) / 60
             else mean(get(var))
   ), by = id]
   # minutes of sleep per day: divide by the number of (light / dark) days in the data of each fly
@@ -70,11 +78,7 @@ summarise_flies <- function(data, meta, var, period = "total") {
     out[, value := value / (hours / if (period == "per_day") 24 else 12)]
   }
 
-  meta <- data.table::as.data.table(meta)
-  meta <- meta[, !sapply(meta, is.list), with = FALSE]
-  out <- meta[out, on = "id"]
-  out[, id := factor(as.character(id), levels = intersect(sorted_flies(meta), as.character(id)))]
-  out[order(id)]
+  add_fly_metadata(out, meta)
 }
 
 #' Minutes of sleep of every fly in each day, in its light and its dark phase
@@ -161,48 +165,52 @@ flies_passing_filters <- function(meta, code = NULL) {
   as.character(m$id[keep])
 }
 
-#' Mean, maximum and minimum duration of the sleep bouts of every fly, in minutes
-#' @param summary values of the bar plot (summarise_flies with duration): the mean
-#' @param bouts the bouts in the bins of the plot, one row per bout (see bouts_shown): the maximum and the minimum
+#' Duration of the sleep bouts of every fly over a period, in minutes
+#'
+#' The only place where they are computed: for the bar plot, the plot of the groups and the Sleep bouts summary download.
+#' Every bout weighs the same, so they do not depend on the bins, and the three values come from the same bouts.
+#' @param bouts the bouts shown, one row per bout (see bouts_shown): id, t (start of the bout) and duration, in seconds
+#' @param meta metadata of the flies, added to the result
+#' @param period one of SUMMARY_PERIODS. A bout belongs to the phase in which it starts
+#' @return data.table with the metadata, n_bouts, value (the mean), longest_bout and shortest_bout. Flies without bouts have no row
+#' @noRd
+summarise_bouts <- function(bouts, meta, period = "total") {
+  b <- data.table::as.data.table(bouts)[, .(id = as.character(id), t, duration)]
+  if (period %in% c("L", "D")) b <- b[((t %% 86400) < 43200) == (period == "L")]
+  add_fly_metadata(b[, .(
+    n_bouts = .N, value = mean(duration) / 60,
+    # not max and min, which warn if there are no bouts
+    longest_bout = duration[which.max(duration)] / 60, shortest_bout = duration[which.min(duration)] / 60
+  ), by = id], meta)
+}
+
+#' Table of the Sleep bouts summary download
+#' @param summary see summarise_bouts
 #' @param meta metadata of the flies
 #' @param ids flies in the result: those without sleep bouts have empty values
-#' @param period one of SUMMARY_PERIODS. A bout belongs to the phase of the bin in which it starts, as in summarise_flies
-#' @param bin_length length of the bins, in seconds
 #' @return data.table with id, mean, max and min
 #' @noRd
-bout_durations_by_fly <- function(summary, bouts, meta, ids, period, bin_length) {
-  b <- data.table::as.data.table(bouts)[, .(id = as.character(id), bin = floor(t / bin_length) * bin_length, duration)]
-  if (period %in% c("L", "D")) b <- b[((bin %% 86400) < 43200) == (period == "L")]
-  b <- b[, .(max = max(duration) / 60, min = min(duration) / 60), by = id]
-  mean <- data.table::data.table(id = as.character(summary$id), mean = as.numeric(summary$value))
-  out <- data.table::data.table(id = intersect(sorted_flies(meta), union(ids, mean$id)))
-  out[mean, on = "id", mean := i.mean]
-  out[b, on = "id", `:=`(max = i.max, min = i.min)]
-  for (col in setdiff(c("mean", "max", "min"), names(out))) data.table::set(out, j = col, value = NA_real_)
-  out[, c("id", "mean", "max", "min"), with = FALSE]
+bout_durations_by_fly <- function(summary, meta, ids) {
+  s <- data.table::as.data.table(summary)[, .(id = as.character(id), mean = value, max = longest_bout, min = shortest_bout)]
+  s[data.table::data.table(id = intersect(sorted_flies(meta), union(ids, s$id))), on = "id"]
 }
 
 #' Mean, maximum and minimum duration of the sleep bouts, for the Sleep bouts summary download
 #' @param summary_rv values of the bar plot of the Bout analysis tab (flySummaryServer)
-#' @param bouts_rv the bouts shown, one row per bout (boutsShownServer)
-#' @param binned_rv the binned bouts, with the length of the bins
 #' @param plot_rv dataset shown in the bout plot, with its filters
 #' @param meta_rv the loaded dataset, for the metadata
 #' @return dataset, see bout_durations_by_fly
 #' @noRd
-boutDurationsServer <- function(id, summary_rv, bouts_rv, binned_rv, plot_rv, meta_rv) {
+boutDurationsServer <- function(id, summary_rv, plot_rv, meta_rv) {
   moduleServer(
     id,
     function(input, output, session) {
       output_rv <- dataset_rv()
-      observeEvent(c(summary_rv$time, bouts_rv$time), {
-        req(summary_rv$data, bouts_rv$data, meta_rv$data)
+      observeEvent(c(summary_rv$time, plot_rv$time), {
+        req(summary_rv$data, meta_rv$data)
         safely(context = "summarising the sleep bouts", {
           meta <- behavr::meta(meta_rv$data)
-          set_dataset(output_rv, bout_durations_by_fly(
-            summary_rv$data, bouts_rv$data, meta, flies_passing_filters(meta, plot_rv$code_filters),
-            attr(summary_rv$data, "period"), binned_rv$bin_length
-          ), summary_rv$name)
+          set_dataset(output_rv, bout_durations_by_fly(summary_rv$data, meta, flies_passing_filters(meta, plot_rv$code_filters)), summary_rv$name)
         })
       })
       output_rv
@@ -210,7 +218,9 @@ boutDurationsServer <- function(id, summary_rv, bouts_rv, binned_rv, plot_rv, me
   )
 }
 
-flySummaryUI <- function(id) {
+#' @param note text added below the bar plot
+#' @noRd
+flySummaryUI <- function(id, note = NULL) {
   ns <- NS(id)
   tagList(shinydashboard::box(
     width = NULL, title = "One value per fly",
@@ -224,7 +234,7 @@ flySummaryUI <- function(id) {
       plotOutput(ns("plot"), height = "400px", hover = hoverOpts(ns("hover"), delay = 80, delayType = "throttle")),
       uiOutput(ns("tooltip"))
     ),
-    helpText("Computed on the data shown in the plot above (with its filters). Flies are sorted by date, machine and ROI: hover a bar to see which fly it is.")
+    helpText("Computed on the data shown in the plot above (with its filters). Flies are sorted by date, machine and ROI: hover a bar to see which fly it is.", note)
   ),
   shinydashboard::box(
     width = NULL, title = "Groups",
@@ -238,9 +248,10 @@ flySummaryUI <- function(id) {
 #' @param meta_rv the loaded dataset, for the metadata
 #' @param vars variables offered; the first one is selected
 #' @param plot_y reactive, the variable on the Y axis of the plot above (for the group plot)
+#' @param bouts_rv the bouts shown in the plot, one row per bout (boutsShownServer), for the variable duration
 #' @return dataset with the per-fly values
 #' @noRd
-flySummaryServer <- function(id, plot_rv, meta_rv, vars, plot_y = reactive(NULL)) {
+flySummaryServer <- function(id, plot_rv, meta_rv, vars, plot_y = reactive(NULL), bouts_rv = NULL) {
   moduleServer(
     id,
     function(input, output, session) {
@@ -259,15 +270,20 @@ flySummaryServer <- function(id, plot_rv, meta_rv, vars, plot_y = reactive(NULL)
                     selected = intersect(c("genotype", "condition", "treatment"), choices)[1], width = "100%")
       })
 
+      # both plots and the downloads take their values from here
+      fly_values <- function(var) {
+        meta <- behavr::meta(meta_rv$data)
+        if (!is.null(bouts_rv) && var == "duration") summarise_bouts(req(bouts_rv$data), meta, input$period)
+        else summarise_flies(plot_rv$data, meta, var, input$period)
+      }
       summary <- reactive({
         req(plot_rv$data, meta_rv$data, input$var, input$period)
-        safely(context = "summarising the flies", summarise_flies(plot_rv$data, behavr::meta(meta_rv$data), input$var, input$period))
+        safely(context = "summarising the flies", fly_values(input$var))
       })
 
       observeEvent(summary(), {
         s <- data.table::copy(summary())
         data.table::setattr(s, "value_label", summary_label(input$var, input$period))
-        data.table::setattr(s, "period", input$period)
         set_dataset(output_rv, s, plot_rv$name)
       })
 
@@ -304,7 +320,7 @@ flySummaryServer <- function(id, plot_rv, meta_rv, vars, plot_y = reactive(NULL)
       })
       group_values <- reactive({
         req(plot_rv$data, meta_rv$data, input$period)
-        safely(context = "summarising the flies", summarise_flies(plot_rv$data, behavr::meta(meta_rv$data), group_var(), input$period))
+        safely(context = "summarising the flies", fly_values(group_var()))
       })
 
       output$groups <- renderPlot({
@@ -328,7 +344,7 @@ flySummaryServer <- function(id, plot_rv, meta_rv, vars, plot_y = reactive(NULL)
           if ("region_id" %in% names(fly)) c("ROI", fly$region_id),
           if (isTruthy(input$fill) && input$fill %in% names(fly)) c(input$fill, as.character(fly[[input$fill]])),
           c(summary_label(input$var, input$period), format(signif(fly$value, 3))),
-          c("Hours of data", format(round(fly$hours, 1)))
+          if ("n_bouts" %in% names(fly)) c("Sleep bouts", fly$n_bouts) else c("Hours of data", format(round(fly$hours, 1)))
         )
         rows <- rows[!sapply(rows, is.null)]
         div(

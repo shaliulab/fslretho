@@ -1,3 +1,11 @@
+fslretho 3.7.0
+---------------------------------------------------------------------
+
+* Results change: the mean bout duration of every fly is now the mean of all its sleep bouts, each weighing the same. Until now it was the average of the time bins, so a bout alone in its bin weighed more than one that shared it, and the value depended on the Bout binning. The bar plot of bout duration, the plot of the groups below it and their statistics change, and will not match those of earlier versions: make them again before comparing. The column mean_bout_duration_minutes of the download "Sleep bouts summary" is the same value, and changes too.
+* With the light or the dark phase chosen, a bout belongs to the phase in which it starts, for the mean, max and min of the bout duration. Until now it was the phase of its bin, which is different only with bins across ZT12 or ZT24 (e.g. of 25 min).
+* The bout duration per fly does not depend any more on the Bin length and the Summary function of Bout binning, except for filters on the plot, which choose bins. Hovering a bar shows the number of sleep bouts instead of the hours of data.
+* Saved sessions do not have to be loaded again: the bouts are computed when a session is opened. The plot of bout duration over time, the files "Sleep bouts (binned)" and "Sleep bouts (one row per bout)", and the values of sleep, P(Wake), P(Doze), activity and sleep latency do not change.
+
 fslretho 3.6.0
 ---------------------------------------------------------------------
 
