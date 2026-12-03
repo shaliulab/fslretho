@@ -1,3 +1,8 @@
+fslretho 3.6.0
+---------------------------------------------------------------------
+
+* Download "Sleep bouts summary": the longest and the shortest sleep bout of every fly (max_bout_duration_minutes and min_bout_duration_minutes), next to the mean. The column bout_duration_min is now called mean_bout_duration_minutes, because _min (minutes) could be read as the minimum; its values do not change. Its name is the same for every period (before, it ended in _light_phase or _dark_phase if one was chosen). Scripts that read the old name have to be changed. Flies without sleep bouts are in the file, with empty values.
+
 fslretho 3.5.0
 ---------------------------------------------------------------------
 

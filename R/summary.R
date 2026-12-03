@@ -142,6 +142,74 @@ sleepByDayServer <- function(id, plot_rv, scored_rv) {
   )
 }
 
+#' Flies that pass the filters of a plot, whether or not they have data in it
+#'
+#' A fly without sleep bouts has no rows in the bout plot: only the filters on the metadata tell if it is left out.
+#' @param meta metadata of the flies
+#' @param code filters of esquisse (code_filters), e.g. data %>% filter(genotype %in% "wt") %>% filter(day >= 2); NULL if none
+#' @return character, the ids
+#' @noRd
+flies_passing_filters <- function(meta, code = NULL) {
+  m <- data.table::copy(data.table::as.data.table(meta))
+  m <- coerce_columns(m[, !sapply(m, is.list), with = FALSE])
+  keep <- rep(TRUE, nrow(m))
+  while (is.call(code) && identical(code[[1]], as.name("%>%"))) {
+    condition <- code[[3]][[2]]
+    if (all(all.vars(condition) %in% names(m))) keep <- keep & eval(condition, m, baseenv()) %in% TRUE
+    code <- code[[2]]
+  }
+  as.character(m$id[keep])
+}
+
+#' Mean, maximum and minimum duration of the sleep bouts of every fly, in minutes
+#' @param summary values of the bar plot (summarise_flies with duration): the mean
+#' @param bouts the bouts in the bins of the plot, one row per bout (see bouts_shown): the maximum and the minimum
+#' @param meta metadata of the flies
+#' @param ids flies in the result: those without sleep bouts have empty values
+#' @param period one of SUMMARY_PERIODS. A bout belongs to the phase of the bin in which it starts, as in summarise_flies
+#' @param bin_length length of the bins, in seconds
+#' @return data.table with id, mean, max and min
+#' @noRd
+bout_durations_by_fly <- function(summary, bouts, meta, ids, period, bin_length) {
+  b <- data.table::as.data.table(bouts)[, .(id = as.character(id), bin = floor(t / bin_length) * bin_length, duration)]
+  if (period %in% c("L", "D")) b <- b[((bin %% 86400) < 43200) == (period == "L")]
+  b <- b[, .(max = max(duration) / 60, min = min(duration) / 60), by = id]
+  mean <- data.table::data.table(id = as.character(summary$id), mean = as.numeric(summary$value))
+  out <- data.table::data.table(id = intersect(sorted_flies(meta), union(ids, mean$id)))
+  out[mean, on = "id", mean := i.mean]
+  out[b, on = "id", `:=`(max = i.max, min = i.min)]
+  for (col in setdiff(c("mean", "max", "min"), names(out))) data.table::set(out, j = col, value = NA_real_)
+  out[, c("id", "mean", "max", "min"), with = FALSE]
+}
+
+#' Mean, maximum and minimum duration of the sleep bouts, for the Sleep bouts summary download
+#' @param summary_rv values of the bar plot of the Bout analysis tab (flySummaryServer)
+#' @param bouts_rv the bouts shown, one row per bout (boutsShownServer)
+#' @param binned_rv the binned bouts, with the length of the bins
+#' @param plot_rv dataset shown in the bout plot, with its filters
+#' @param meta_rv the loaded dataset, for the metadata
+#' @return dataset, see bout_durations_by_fly
+#' @noRd
+boutDurationsServer <- function(id, summary_rv, bouts_rv, binned_rv, plot_rv, meta_rv) {
+  moduleServer(
+    id,
+    function(input, output, session) {
+      output_rv <- dataset_rv()
+      observeEvent(c(summary_rv$time, bouts_rv$time), {
+        req(summary_rv$data, bouts_rv$data, meta_rv$data)
+        safely(context = "summarising the sleep bouts", {
+          meta <- behavr::meta(meta_rv$data)
+          set_dataset(output_rv, bout_durations_by_fly(
+            summary_rv$data, bouts_rv$data, meta, flies_passing_filters(meta, plot_rv$code_filters),
+            attr(summary_rv$data, "period"), binned_rv$bin_length
+          ), summary_rv$name)
+        })
+      })
+      output_rv
+    }
+  )
+}
+
 flySummaryUI <- function(id) {
   ns <- NS(id)
   tagList(shinydashboard::box(
@@ -199,6 +267,7 @@ flySummaryServer <- function(id, plot_rv, meta_rv, vars, plot_y = reactive(NULL)
       observeEvent(summary(), {
         s <- data.table::copy(summary())
         data.table::setattr(s, "value_label", summary_label(input$var, input$period))
+        data.table::setattr(s, "period", input$period)
         set_dataset(output_rv, s, plot_rv$name)
       })
 

@@ -321,7 +321,11 @@ help_other <- function() {
         "and their sum (sleep_min). Day 1 is ZT 0-24. Empty: no data in that phase. data_min_L and data_min_D are the minutes of data in each",
         "phase (720 if complete). Add up the days of a fly to get its total."
       )),
-      list("Sleep summary, as plotted / Sleep bouts summary", "One row per fly: the bars at the bottom of the Sleep and Bout tabs."),
+      list("Sleep summary, as plotted", "One row per fly: the bars at the bottom of the Sleep analysis tab."),
+      list("Sleep bouts summary", paste(
+        "One row per fly, in minutes: the mean duration of its sleep bouts (the bars at the bottom of the Bout analysis tab, which average the",
+        "time bins), and its longest (max) and shortest (min) sleep bout."
+      )),
       list("Raw data", "The raw data of the fly last plotted in the Raw tab."),
       list("Periodogram / Spectrogram", "The results of the Period analysis tab.")
     )),

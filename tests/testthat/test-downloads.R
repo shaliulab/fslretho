@@ -170,7 +170,7 @@ test_that("the sampling of an example is shown in words", {
 
 test_that("every dataset has a card with a working download, and so does the menu", {
   d <- data.table::data.table(id = "a", t = c(0, 1800), asleep = c(0.123456789, 0.4), x = 1, y = 2, duration = 60, interval = "default",
-                              period = 3600, power = 1, value = 5, nights = 1)
+                              period = 3600, power = 1, value = 5, nights = 1, mean = 2, max = 3, min = 1)
   datasets <- lapply(stats::setNames(names(DOWNLOADS), names(DOWNLOADS)), function(x) reactiveValues(data = d, name = "my.csv"))
   cards <- as.character(downloadCardsUI("downloads"))
   menu <- as.character(downloadsUI("downloads"))

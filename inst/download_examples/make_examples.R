@@ -36,8 +36,9 @@ all_sleep_bouts <- compute_bouts(scored)
 bouts <- bin_dataset(all_sleep_bouts, 30, mean, sleep_minutes = FALSE)
 sleep_summary <- summarise_flies(sleep_binned, meta, "asleep", "total")
 setattr(sleep_summary, "value_label", summary_label("asleep", "total"))
-bouts_summary <- summarise_flies(bouts, meta, "duration", "total")
-setattr(bouts_summary, "value_label", summary_label("duration", "total"))
+bouts_summary <- bout_durations_by_fly(
+  summarise_flies(bouts, meta, "duration", "total"), bouts_shown(all_sleep_bouts, bouts, 1800), meta, as.character(meta$id), "total", 1800
+)
 latency <- sleep_latency(scored, meta, "first", sleep_binned, 1800)
 setattr(latency, "value_label", latency_label("first"))
 periodogram <- compute_rhythm("Periodogram", sleep_binned, "asleep", "Chi-square", c(16, 32), 0.01)

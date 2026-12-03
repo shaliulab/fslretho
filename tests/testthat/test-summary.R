@@ -98,3 +98,79 @@ test_that("minutes of sleep per day and phase with an SD that has its own window
     expect_equal(unlist(out[, -"id"]), c(day = 1, sleep_min_L = 5, sleep_min_D = 10, sleep_min = 15, data_min_L = 720, data_min_D = 720))
   }
 })
+
+test_that("the bout summary has the mean of the bar plot, and the longest and shortest of the single bouts", {
+  set.seed(3)
+  ids <- c("a", "b", "c", "never")
+  scored <- data.table::rbindlist(lapply(ids, function(id) {
+    asleep <- id != "never" & rep(runif(900) < 0.5, rgeom(900, 0.02) + 1)[seq_len(2.2 * 8640)] %in% TRUE
+    data.table::data.table(id = id, t = 10 * (seq_along(asleep) - 1), interval = "default", asleep = asleep)
+  }))
+  data.table::setkey(scored, id)
+  meta <- data.table::data.table(id = ids, genotype = c("wt", "wt", "mut", "mut"), region_id = 1:4, key = "id")
+  behavr::setbehavr(scored, meta)
+  bouts <- compute_bouts(scored)
+  for (minutes in c(30, 25)) for (fun in c("mean", "median")) {
+    binned <- data.table::as.data.table(bin_dataset(bouts, minutes, SUMMARY_FUNCTIONS[[fun]], sleep_minutes = FALSE))
+    for (shown in list(binned, binned[day == 2])) for (period in SUMMARY_PERIODS) {
+      listed <- bouts_shown(bouts, shown, minutes * 60)
+      old <- summarise_flies(shown, meta, "duration", period)
+      out <- export_table("bouts-summary", bout_durations_by_fly(old, listed, meta, ids, period, minutes * 60))
+      expect_equal(names(out), c("id", "mean_bout_duration_minutes", "max_bout_duration_minutes", "min_bout_duration_minutes"))
+      expect_equal(out$id, ids)
+      expect_equal(out[id != "never", mean_bout_duration_minutes], old[match(c("a", "b", "c"), as.character(id)), value])
+      # by hand, from the file with one row per bout
+      file <- as.data.frame(export_table("bouts-one-per-row", listed))
+      start <- floor(file$t / (minutes * 60)) * minutes * 60
+      if (period %in% c("L", "D")) file <- file[(start %% 86400 < 43200) == (period == "L"), ]
+      for (i in c("a", "b", "c")) {
+        expect_equal(out[id == i, max_bout_duration_minutes], max(file$bout_duration_s[file$id == i]) / 60)
+        expect_equal(out[id == i, min_bout_duration_minutes], min(file$bout_duration_s[file$id == i]) / 60)
+      }
+      expect_true(all(out[id != "never", min_bout_duration_minutes <= mean_bout_duration_minutes + 1e-9 &
+                                           mean_bout_duration_minutes <= max_bout_duration_minutes + 1e-9]))
+      # a fly without sleep bouts is there, with empty values
+      expect_true(all(is.na(out[id == "never", -"id"])))
+    }
+  }
+  path <- tempfile()
+  data.table::fwrite(out, path)
+  expect_match(readLines(path)[5], "^never,,,$")
+})
+
+test_that("flies without sleep bouts follow the filters of the plot", {
+  meta <- data.table::data.table(id = c("a", "b", "never"), genotype = c("wt", "mut", "mut"), region_id = 1:3, age = c(5, 6, 7),
+                                 file_info = list(1, 2, 3), key = "id")
+  expect_equal(flies_passing_filters(meta), c("a", "b", "never"))
+  # only the filters on the metadata count
+  expect_equal(flies_passing_filters(meta, quote(my %>% filter(t >= 3600 & t <= 7200) %>% filter(day %in% 2L))), c("a", "b", "never"))
+  expect_equal(flies_passing_filters(meta, quote(my %>% filter(genotype %in% "wt") %>% filter(day %in% 2L))), "a")
+  expect_equal(flies_passing_filters(meta, quote(my %>% filter(!(genotype %in% "wt")) %>% filter(age >= 5.5 & age <= 6.5 | is.na(age)))), "b")
+  expect_equal(flies_passing_filters(meta, quote(my %>% filter(region_id %in% c("1", "3")))), c("a", "never"))
+})
+
+test_that("the bout summary follows the plot and the period", {
+  meta <- data.table::data.table(id = c("a", "b", "never"), genotype = c("wt", "mut", "mut"), key = "id")
+  loaded <- dataset_rv(); summary_rv <- dataset_rv(); listed <- dataset_rv(); plot_rv <- shiny::reactiveValues(code_filters = NULL)
+  data <- data.table::data.table(id = c("a", "b", "never"), t = 0, key = "id")
+  behavr::setbehavr(data, meta)
+  testServer(boutDurationsServer, args = list(summary_rv = summary_rv, bouts_rv = listed, binned_rv = list(bin_length = 1800),
+                                              plot_rv = plot_rv, meta_rv = loaded), {
+    set_dataset(loaded, data, "my.csv")
+    set_dataset(listed, data.table::data.table(id = c("a", "a", "b"), t = c(100, 50000, 200), duration = c(600, 1200, 300)), "my.csv")
+    s <- data.table::data.table(id = c("a", "b"), value = c(15, 5))
+    data.table::setattr(s, "period", "total")
+    set_dataset(summary_rv, s, "my.csv")
+    session$flushReact()
+    expect_equal(output_rv$data$max, c(20, 5, NA))
+    expect_equal(output_rv$data$min, c(10, 5, NA))
+    s <- data.table::data.table(id = "b", value = 5)
+    data.table::setattr(s, "period", "L")
+    plot_rv$code_filters <- quote(my %>% filter(genotype %in% "mut"))
+    set_dataset(listed, listed$data[id == "b"], "my.csv")
+    set_dataset(summary_rv, s, "my.csv")
+    session$flushReact()
+    expect_equal(output_rv$data$id, c("b", "never"))
+    expect_equal(output_rv$data$mean, c(5, NA))
+  })
+})

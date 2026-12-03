@@ -151,11 +151,16 @@ DOWNLOAD_DETAILS <- list(
   ),
   `bouts-summary` = list(
     title = "Sleep bouts summary",
-    summary = "Mean sleep bout duration of every fly",
+    summary = "Mean, longest and shortest sleep bout of every fly",
     needs = "Open the Bout analysis tab first",
     description = paste(
-      "One value per fly, as in the bar plot below the Bout analysis plot: the mean duration of the sleep bouts,",
-      "in minutes, over the period chosen there."
+      "Duration of the sleep bouts of every fly, in minutes, with the filters of the Bout analysis plot and over the period chosen below it.",
+      "mean_bout_duration_minutes is the value of the bar plot: the average of the time bins of the Sleep bouts (binned) file, in which",
+      "every bin with a bout weighs the same. It is not the mean of all the bouts: a bout alone in its bin weighs more than one that shares it.",
+      "max_bout_duration_minutes and min_bout_duration_minutes are the longest and the shortest of the single bouts, those of the",
+      "Sleep bouts (one row per bout) file. With the light or the dark phase, a bout belongs to the phase of the bin in which it starts, even if",
+      "it ends in the other one. Bouts cut by the start or the end of the data count with the part recorded.",
+      "Flies without sleep bouts have empty values."
     ),
     row = "One row per fly",
     from = "Bout analysis tab"
@@ -475,7 +480,8 @@ export_table <- function(name, data, y = NULL, fun = "mean", groups = character(
     `sleep-scored` = keep(c("id", "t", "asleep")),
     `raw-data` = keep(c("id", "t", "x", "y"), c("id", "t", "x_position", "y_position")),
     `sleep-summary` = keep(c("id", "day", "sleep_min_L", "sleep_min_D", "sleep_min", "data_min_L", "data_min_D")),
-    `sleep-summary-flies` = , `bouts-summary` = keep(c("id", "value"), c("id", column_name(attr(data, "value_label") %||% "value"))),
+    `bouts-summary` = keep(c("id", "mean", "max", "min"), c("id", paste0(c("mean", "max", "min"), "_bout_duration_minutes"))),
+    `sleep-summary-flies` = keep(c("id", "value"), c("id", column_name(attr(data, "value_label") %||% "value"))),
     `sleep-latency` = keep(c("id", "value", "nights"), c("id", column_name(attr(data, "value_label") %||% "value"), "nights")),
     `periodogram` = {
       d[, period_h := period / 3600]
