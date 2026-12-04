@@ -1,3 +1,9 @@
+fslretho 3.8.0
+---------------------------------------------------------------------
+
+* My metadata library: a button next to the list of sheets selects all of them or, when they all are selected, none.
+* My metadata library: by default only the last recordings are shown, from two days before the last day found in any sheet of the library (selected or not) to that day. Until now it was all the dates. Choose other dates in "Recordings started between": they are kept when sheets are selected or deselected. The dates that can be chosen are those of the whole library. Saved selections and sessions keep the dates they were saved with.
+
 fslretho 3.7.0
 ---------------------------------------------------------------------
 

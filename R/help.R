@@ -350,9 +350,10 @@ help_other <- function() {
     tags$h4("Metadata library"),
     tags$p(
       "Users given access by the administrator see a My metadata library box in the Load tab, with the metadata sheets kept ",
-      "on the server (one .csv per sheet). The sheets ticked are combined into one table of flies: rows without an ethoscope ",
+      "on the server (one .csv per sheet). Select all / Deselect all ticks every sheet or none. The sheets ticked are combined into one table of flies: rows without an ethoscope ",
       "recording are left out, and so are copies of a fly found in another sheet. Filter by any column (e.g. genotype, sex) and by ",
-      "the date the recordings started, then Link & load these flies. A column that is not in every sheet gets NONE for ",
+      "the date the recordings started, then Link & load these flies. At first the dates are the last day found in any sheet of the ",
+      "library and the two days before it; the dates you choose are kept when you tick other sheets. A column that is not in every sheet gets NONE for ",
       "the flies of the other sheets. Save selection keeps the sheets and filters to use them again; a session saved from ",
       "a selection keeps it too, so opening the session brings the selection back, and Link & load includes the flies added ",
       "to the sheets since."

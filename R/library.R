@@ -26,6 +26,9 @@ SUGGESTED_FILTERS <- c("genotype", "sex", "experimenter", "user", "incubator", "
 #' @noRd
 PREVIEW_COLUMNS <- c("sheet", "machine_name", "date", "region_id", "reference_hour", "genotype", "sex")
 PREVIEW_ROWS <- 200
+#' Days before the last one of the library in the dates shown by default
+#' @noRd
+DEFAULT_DAYS_BEFORE <- 2
 
 library_conf <- function() {
   conf <- fslretho_conf()$metadata_library
@@ -70,29 +73,41 @@ sheet_labels <- function(files) {
   ifelse(tab %in% tab[duplicated(tab)], name, tab)
 }
 
+#' Read each sheet of the library
+#' @return list with the table of each file, or the error (character) if it cannot be read
+#' @noRd
+read_sheets <- function(files) {
+  lapply(files, function(path) tryCatch(read_metadata(path), error = function(e) conditionMessage(e)))
+}
+
+#' Dates of the recordings of a library
+#' @param flies flies of all its sheets (see read_library: their dates are readable)
+#' @return list with range (first and last date) and default (the dates shown until the user chooses others:
+#' the last day and the two days before it). Both are NULL if there are no flies
+#' @noRd
+library_dates <- function(flies) {
+  if (nrow(flies) == 0) return(list(range = NULL, default = NULL))
+  range <- range(trimws(flies$date))
+  list(range = range, default = c(as.character(as.Date(range[2]) - DEFAULT_DAYS_BEFORE), range[2]))
+}
+
 #' Read the sheets of the library into one table of flies with an ethoscope recording
 #'
 #' Rows without a recording (machine_name empty or NONE, or a date not in YYYY-MM-DD format) are left out,
 #' and so are the copies of a fly found in several sheets (same machine_name, date and region_id): the
 #' first sheet is kept.
 #' @param files paths of the sheets
+#' @param tables their content, if already read (see read_sheets)
 #' @return list with flies (data.table of character columns, with the column sheet), and the number of rows
 #' left out: no_recording and duplicated; unreadable (named character, file -> error)
 #' @noRd
-read_library <- function(files) {
+read_library <- function(files, tables = read_sheets(files)) {
   labels <- sheet_labels(basename(files))
-  unreadable <- character(0)
-  tables <- lapply(seq_along(files), function(i) {
-    tryCatch({
-      d <- read_metadata(files[i])
-      d[, sheet := labels[i]]
-      d
-    }, error = function(e) {
-      unreadable[[basename(files[i])]] <<- conditionMessage(e)
-      NULL
-    })
-  })
-  flies <- data.table::rbindlist(tables, use.names = TRUE, fill = TRUE)
+  failed <- vapply(tables, is.character, logical(1))
+  unreadable <- stats::setNames(as.character(unlist(tables[failed])), basename(files)[failed])
+  flies <- data.table::rbindlist(lapply(which(!failed), function(i) {
+    data.table::copy(tables[[i]])[, sheet := labels[i]]
+  }), use.names = TRUE, fill = TRUE)
   result <- list(flies = flies, no_recording = 0L, duplicated = 0L, unreadable = unreadable)
   if (nrow(flies) == 0 || !all(c("machine_name", "date") %in% names(flies))) {
     result$no_recording <- nrow(flies)
@@ -244,7 +259,8 @@ libraryServer <- function(id, user) {
       chosen <- reactiveVal(NULL)
       access <- reactive(library_access(user()))
       # the selection being edited. The inputs below are drawn from it, and update it
-      state <- reactiveValues(sheets = NULL, columns = NULL, filters = list(), dates = NULL, name = NULL)
+      # dates counts once dates_chosen is TRUE: until then, the default dates are used
+      state <- reactiveValues(sheets = NULL, columns = NULL, filters = list(), dates = NULL, dates_chosen = FALSE, name = NULL)
       # bumped to draw the inputs again from the state (e.g. when a saved selection is opened)
       redraw <- reactiveVal(0)
       # read again when asked (the files are updated on the server)
@@ -260,18 +276,23 @@ libraryServer <- function(id, user) {
         if (is.null(state$sheets)) state$sheets <- sheets()[default == TRUE, file]
       })
 
+      # all the sheets are read once, when the library is opened or read again, whichever are selected
+      tables <- reactive(read_sheets(sheets()$path))
+      all_dates <- reactive(library_dates(read_library(sheets()$path, tables())$flies))
+      dates <- reactive(if (state$dates_chosen) state$dates else all_dates()$default)
+
       library_data <- reactive({
         s <- sheets()
-        files <- s[file %in% state$sheets, path]
-        if (length(files) == 0) return(list(flies = data.table::data.table(), no_recording = 0, duplicated = 0, unreadable = character(0)))
-        read_library(files)
+        selected <- s$file %in% state$sheets
+        if (!any(selected)) return(list(flies = data.table::data.table(), no_recording = 0, duplicated = 0, unreadable = character(0)))
+        read_library(s$path[selected], tables()[selected])
       })
       flies <- reactive(library_data()$flies)
 
       query <- reactive(list(
         sheets = state$sheets,
         filters = state$filters[intersect(state$columns, names(state$filters))],
-        dates = state$dates,
+        dates = dates(),
         name = state$name
       ))
       selected_flies <- reactive({
@@ -316,7 +337,20 @@ libraryServer <- function(id, user) {
         if (nrow(s) == 0) return(helpText(sprintf("There are no .csv files in %s.", library_conf()$path)))
         choices <- stats::setNames(s$file, sprintf("%s (%s%s)", s$tab, ifelse(nzchar(s$workbook), paste0(s$workbook, ", "), ""),
                                                    format(s$mtime, "%Y-%m-%d")))
-        checkboxGroupInput(ns("sheets"), "Sheets", choices = choices, selected = isolate(state$sheets))
+        div(
+          class = "fsl-library-sheets",
+          actionButton(ns("all_sheets"), isolate(all_sheets_label()), class = "btn-xs"),
+          checkboxGroupInput(ns("sheets"), "Sheets", choices = choices, selected = isolate(state$sheets), width = "100%")
+        )
+      })
+      # the button selects all the sheets or, if they all are, none
+      all_selected <- reactive(all(sheets()$file %in% state$sheets))
+      all_sheets_label <- reactive(if (all_selected()) "Deselect all" else "Select all")
+      observeEvent(all_sheets_label(), updateActionButton(session, "all_sheets", label = all_sheets_label()))
+      observeEvent(input$all_sheets, {
+        selected <- if (all_selected()) character(0) else sheets()$file
+        state$sheets <- selected
+        updateCheckboxGroupInput(session, "sheets", selected = selected)
       })
       observeEvent(input$sheets, ignoreNULL = FALSE, ignoreInit = TRUE, {
         state$sheets <- as.character(input$sheets)
@@ -337,19 +371,21 @@ libraryServer <- function(id, user) {
         redraw()
         cols <- filterable()
         f <- flies()
+        if (length(state$sheets) == 0) return(helpText("No sheets selected: select at least one to see its flies."))
         if (nrow(f) == 0) return(helpText("No flies with an ethoscope recording in the sheets selected."))
         columns <- isolate(state$columns)
         if (is.null(columns)) columns <- intersect(c("genotype", "sex"), cols)
-        dates <- isolate(state$dates)
-        range <- range(trimws(f$date))
+        shown <- isolate(dates())
+        # the dates of the whole library, so that selecting sheets does not change the dates chosen
+        range <- all_dates()$range
         tagList(
           selectizeInput(
             ns("columns"), "Filter by", multiple = TRUE, width = "100%",
             choices = unique(c(intersect(SUGGESTED_FILTERS, cols), sort(cols))), selected = columns,
             options = list(placeholder = "columns to filter by (e.g. genotype)")
           ),
-          dateRangeInput(ns("dates"), "Recordings started between", start = dates[1] %||% range[1], end = dates[2] %||% range[2],
-                         min = range[1], max = range[2], width = "100%"),
+          dateRangeInput(ns("dates"), "Recordings started between", start = shown[1] %||% range[1], end = shown[2] %||% range[2],
+                         min = min(range[1], all_dates()$default[1]), max = range[2], width = "100%"),
           uiOutput(ns("values_ui"))
         )
       })
@@ -358,10 +394,13 @@ libraryServer <- function(id, user) {
       })
       observeEvent(input$dates, {
         d <- as.character(input$dates)
-        f <- isolate(flies())
+        # the default dates, just drawn
+        if (!state$dates_chosen && identical(d, all_dates()$default)) return()
         # the whole range of the library is no limit (flies recorded later are kept)
-        if (nrow(f) > 0 && identical(d, range(trimws(f$date)))) d <- NULL
+        range <- all_dates()$range
+        if (!is.null(range) && !anyNA(d) && d[1] <= range[1] && d[2] >= range[2]) d <- NULL
         state$dates <- d
+        state$dates_chosen <- TRUE
       })
 
       # one box of values per column filtered, with the number of flies of each value in the sheets selected
@@ -496,6 +535,7 @@ libraryServer <- function(id, user) {
         state$columns <- names(q$filters)
         state$filters <- q$filters
         state$dates <- q$dates
+        state$dates_chosen <- TRUE
         state$name <- q$name
         redraw(isolate(redraw()) + 1)
       }
@@ -523,6 +563,7 @@ libraryServer <- function(id, user) {
         state$columns <- NULL
         state$filters <- list()
         state$dates <- NULL
+        state$dates_chosen <- FALSE
         state$name <- NULL
         if (access()) state$sheets <- sheets()[default == TRUE, file]
         redraw(isolate(redraw()) + 1)

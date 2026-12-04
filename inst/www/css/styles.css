@@ -457,6 +457,19 @@ li.fsl-account-name {
   color: #777;
 }
 
+/* Metadata library: the list of sheets, with the button that (de)selects all of them next to its title */
+.fsl-library-sheets {
+  position: relative;
+}
+.fsl-library-sheets > .btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+.fsl-library-sheets .shiny-options-group {
+  max-height: 480px;
+  overflow-y: auto;
+}
 /* Metadata library: the flies selected */
 .fsl-library-preview {
   max-height: 400px;
