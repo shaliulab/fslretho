@@ -479,3 +479,25 @@ li.fsl-account-name {
 .fsl-library-count {
   margin-top: 10px;
 }
+
+/* Recordings without snapshots: a wide notification, as it has full paths */
+#shiny-notification-fsl_no_snapshots {
+  --fsl-width: min(680px, calc(100vw - 30px));
+  width: var(--fsl-width);
+  /* wider than the panel of the notifications: it grows to the left */
+  margin-left: calc(100% - var(--fsl-width));
+  opacity: 1;
+}
+.fsl-snapshots-warning ul {
+  max-height: 45vh;
+  overflow-y: auto;
+  padding-left: 18px;
+  margin-bottom: 0;
+}
+.fsl-snapshots-warning li {
+  margin-bottom: 6px;
+}
+.fsl-snapshots-warning code {
+  white-space: normal;
+  word-break: break-all;
+}

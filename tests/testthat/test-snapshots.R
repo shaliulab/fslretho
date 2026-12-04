@@ -52,3 +52,133 @@ test_that("the snapshot preview shows the whole frame or only the ROI of the fly
   # without the ROI of the fly, the whole frame is shown
   expect_match(as.character(snapshot_preview(fake_jpeg, NULL, crop = TRUE)), "height: 240px;", fixed = TRUE)
 })
+
+# a small .db file: snapshots is the number of snapshots, or NULL for no table
+write_db <- function(path, snapshots = NULL, wal = FALSE) {
+  dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+  con <- RSQLite::dbConnect(RSQLite::SQLite(), path)
+  on.exit(RSQLite::dbDisconnect(con))
+  if (wal) RSQLite::dbGetQuery(con, "PRAGMA journal_mode=WAL")
+  RSQLite::dbExecute(con, "CREATE TABLE METADATA (field TEXT, value TEXT)")
+  if (!is.null(snapshots)) {
+    RSQLite::dbExecute(con, "CREATE TABLE IMG_SNAPSHOTS (id INTEGER, t INTEGER, img BLOB)")
+    for (i in seq_len(snapshots)) RSQLite::dbExecute(con, sprintf("INSERT INTO IMG_SNAPSHOTS VALUES (%d, %d, x'00')", i, i * 1000))
+  }
+  path
+}
+linked_to <- function(paths, machine = "E_001", date = "2024-01-01") {
+  data.table::data.table(machine_name = machine, date = date, file_info = lapply(paths, function(p) list(path = p, file = basename(p))))
+}
+
+test_that("a .db file has snapshots, an empty table, no table, or cannot be checked", {
+  # a path with characters that mean something in an address
+  folder <- file.path(tempfile("db"), "a b#1%20?")
+  path <- function(x) file.path(folder, x)
+  write_db(path("rows.db"), 2)
+  write_db(path("empty.db"), 0)
+  write_db(path("none.db"))
+  write_db(path("wal.db"), 1, wal = TRUE)
+  writeLines(rep("this is not a database", 100), path("text.db"))
+  file.create(path("zero.db"))
+  files <- list.files(folder, full.names = TRUE)
+  before <- list(tools::md5sum(files), file.mtime(files))
+  status <- function(x) snapshots_status(path(x))$status
+  expect_equal(status("rows.db"), "ok")
+  expect_equal(status("wal.db"), "ok")
+  expect_equal(status("empty.db"), "empty")
+  expect_equal(status("none.db"), "missing")
+  for (x in c("text.db", "zero.db", "not_there.db")) expect_equal(status(x), "unchecked")
+  expect_match(snapshots_status(path("text.db"))$detail, "not a database")
+  # nothing is created, modified or left beside the files
+  expect_equal(list.files(folder, full.names = TRUE), files)
+  expect_equal(list(tools::md5sum(files), file.mtime(files)), before)
+
+  # without snapshots in the file, but with data not written to it yet
+  writeLines("data", path("none.db-wal"))
+  expect_equal(status("none.db"), "unchecked")
+  # a file that changes is checked again
+  unlink(path("empty.db"))
+  write_db(path("empty.db"), 1)
+  expect_equal(status("empty.db"), "ok")
+})
+
+test_that("every file is checked once, and one warning lists all of them", {
+  dir <- tempfile("db")
+  good <- write_db(file.path(dir, "good.db"), 1)
+  empty <- write_db(file.path(dir, "empty.db"), 0)
+  none <- write_db(file.path(dir, "none.db"))
+  bad <- file.path(dir, "bad.db")
+  writeLines(rep("this is not a database", 100), bad)
+  linked <- rbind(
+    linked_to(rep(bad, 2), "E_004", "2024-01-01"), linked_to(rep(good, 3), "E_001"), linked_to(rep(none, 20), "E_003", "2024-01-03"),
+    linked_to(rep(empty, 2), "E_002", "2024-01-02"), linked_to(file.path(dir, "monitor.txt"), "M064")
+  )
+  checked <- character(0)
+  real <- list(good = "ok", empty = "empty", none = "missing", bad = "unchecked")
+  testthat::with_mock(
+    snapshots_status = function(dbfile) {
+      checked <<- c(checked, dbfile)
+      list(status = real[[tools::file_path_sans_ext(basename(dbfile))]], detail = "")
+    },
+    files_without_snapshots(linked),
+    .env = "fslretho"
+  )
+  expect_equal(sort(checked), sort(c(good, empty, none, bad)))
+
+  out <- files_without_snapshots(linked, c(none.db = "http://host/none.db"))
+  expect_equal(out$path, c(empty, none, bad))
+  expect_equal(out$machine, c("E_002", "E_003", "E_004"))
+  expect_equal(out$date, c("2024-01-02", "2024-01-03", "2024-01-01"))
+  expect_equal(out$remote, c(NA, "http://host/none.db", NA))
+  expect_equal(snapshots_title(out), "2 recordings have no snapshots (IMG_SNAPSHOTS). 1 recording could not be checked for snapshots.")
+  html <- as.character(snapshots_warning(out))
+  for (text in c("E_002, 2024-01-02", "the table IMG_SNAPSHOTS is empty", "no table IMG_SNAPSHOTS", "could not be checked: ",
+                 "Local copy", "http://host/none.db", empty, none, bad)) expect_match(html, text, fixed = TRUE)
+  expect_equal(length(strsplit(snapshots_log(out), "\n")[[1]]), 4)
+  expect_equal(snapshots_title(out[3]), "1 recording could not be checked for snapshots.")
+  expect_equal(nrow(files_without_snapshots(linked_to(good))), 0)
+})
+
+test_that("linking warns about recordings without snapshots, with the same flies as before", {
+  results <- tempfile("results")
+  write_recording(results, "001aaa", "E_001", "2024-01-01_10-00-00", 2)
+  write_recording(results, "002bbb", "E_002", "2024-01-01_10-00-00", 2)
+  db <- list.files(results, pattern = "\\.db$", recursive = TRUE, full.names = TRUE)
+  con <- RSQLite::dbConnect(RSQLite::SQLite(), db[2])
+  RSQLite::dbExecute(con, "CREATE TABLE IMG_SNAPSHOTS (id INTEGER, t INTEGER, img BLOB)")
+  RSQLite::dbExecute(con, "INSERT INTO IMG_SNAPSHOTS VALUES (1, 1000, x'00')")
+  RSQLite::dbDisconnect(con)
+  path <- tempfile(fileext = ".csv")
+  writeLines(c("machine_name,date,region_id,reference_hour", "E_001,2024-01-01,1,7", "E_001,2024-01-01,2,7", "E_002,2024-01-01,1,7"), path)
+  link <- function() link_dataset(path, "local", "", results, "")
+  res <- link()
+  expect_equal(nrow(res$no_snapshots), 1)
+  expect_equal(res$no_snapshots$status, "missing")
+  expect_equal(normalizePath(res$no_snapshots$path), normalizePath(db[1]))
+  expect_equal(res$flies$status, rep("ok", 3))
+  # the check itself fails: the flies are linked as without it
+  failed <- testthat::with_mock(files_without_snapshots = function(...) stop("no"), suppressMessages(link()), .env = "fslretho")
+  expect_null(failed$no_snapshots)
+  expect_equal(failed$flies, res$flies)
+  expect_equal(failed$linked, res$linked)
+
+  # the app writes it to its log
+  shown <- capture_messages(testServer(
+    loadDataServer, args = list(reload = reactive(0), params = reactive(list()), parent_session = NULL), {
+      session$setInputs(metadata = list(name = "metadata.csv", datapath = path), result_dir = results, source = "local")
+      session$setInputs(link = 1)
+    }
+  ))
+  expect_true(any(grepl("1 recording has no snapshots", shown) & grepl("E_001, 2024-01-01, no table IMG_SNAPSHOTS", shown) & grepl(basename(db[1]), shown)))
+
+  # a recording that cannot be read does not stop the others
+  writeLines(rep("this is not a database", 100), db[1])
+  res <- suppressWarnings(link())
+  expect_equal(res$no_snapshots$status, "unchecked")
+  expect_equal(res$flies[machine == "E_002", status], "ok")
+
+  # DAM data has no snapshots to check
+  dam <- tempfile(fileext = ".csv")
+  writeLines(c("file,start_datetime,stop_datetime,region_id", "M064.txt,2017-07-01 08:00:00,2017-07-03,1"), dam)
+  expect_null(link_dataset(dam, "local", "", "", damr::damr_example_dir())$no_snapshots)
+})

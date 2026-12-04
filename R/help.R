@@ -256,6 +256,10 @@ help_plots <- function() {
     tags$p(tags$b("Premade"), " shows the sleep and SD interactions of every fly, without any configuration."),
     tags$h4("Snapshot viewer"),
     tags$p(
+      "When flies are linked, a warning lists the recordings whose .db file has no snapshots (no table IMG_SNAPSHOTS, or an empty one), ",
+      "with the ethoscope, the date and the path of the file. Their flies can be linked and loaded as usual. "
+    ),
+    tags$p(
       "During the experiment the ethoscope saves a picture of the arena every few minutes. The snapshot viewer shows ",
       "them for each recording of the loaded flies, to check the tracking, the tubes or the sleep deprivation."
     ),

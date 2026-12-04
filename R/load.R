@@ -107,7 +107,8 @@ link_ethoscope_keep_date <- function(metadata, ..., link = scopr::link_ethoscope
 #' They are copied to result_dir with the same folder structure, and only downloaded when they are
 #' missing or their size differs from the remote file. The size is asked to the server rather than
 #' read from the index, which is out of date for recordings that are still running.
-#' @return list with linked (the linked metadata) and note (what was downloaded)
+#' @return list with linked (the linked metadata), note (what was downloaded) and remote (the address of each .db file,
+#' named by its file name)
 #' @noRd
 link_remote_ethoscope <- function(metadata, remote_dir, index_file, result_dir, progress_file = NULL) {
   if (file.access(result_dir, mode = 2) != 0) {
@@ -142,7 +143,8 @@ link_remote_ethoscope <- function(metadata, remote_dir, index_file, result_dir, 
   list(
     linked = link_ethoscope_keep_date(metadata, result_dir = result_dir),
     note = sprintf("%d .db file(s) needed: %d downloaded from %s, %d already up to date",
-                   length(relative), downloaded, remote_dir, length(relative) - downloaded)
+                   length(relative), downloaded, remote_dir, length(relative) - downloaded),
+    remote = stats::setNames(paste(remote_dir, relative, sep = "/"), basename(relative))
   )
 }
 
@@ -265,6 +267,7 @@ linked_flies <- function(linked, monitor, progress_file = NULL) {
 #'   machine, region_id, date, from, to, rows, fps (the data available), status (ok, warning or error)
 #'   and message (why the fly cannot be loaded, or a warning)
 #' * note: what was downloaded from a remote database
+#' * no_snapshots: the recordings without snapshots, or that could not be checked (see files_without_snapshots)
 #' * title: why nothing can be loaded, if so
 #' @param batches the batches (see metadata_batches) to link; NULL for all. Rows of other batches, and rows
 #' whose date is not in YYYY-MM-DD format, are left out (see select_batch_rows), but rows keep their number
@@ -309,6 +312,7 @@ link_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_
   to_link <- metadata[!fsl_row %in% c(bad, duplicate)]
   linked <- NULL
   note <- NULL
+  remote_files <- character(0)
   if (nrow(to_link) > 0) {
     report_progress(progress_file, "Linking the metadata to the recordings", value = 0.1)
     typed <- coerce_metadata(to_link)
@@ -318,11 +322,20 @@ link_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_
       r <- suppressWarnings(link_remote_ethoscope(typed, remote_dir, index_file, result_dir, progress_file))
       linked <- r$linked
       note <- r$note
+      remote_files <- r$remote
     } else {
       linked <- suppressWarnings(link_ethoscope_keep_date(typed, result_dir = result_dir))
     }
   }
   flies <- if (!is.null(linked) && nrow(linked) > 0) linked_flies(linked, monitor, progress_file) else no_flies()
+
+  # the .db files are on disk by now, also those of a remote database. This check never stops the linking
+  no_snapshots <- if (!is.null(linked) && nrow(linked) > 0 && identical(monitor, "ethoscope")) {
+    tryCatch(files_without_snapshots(linked, remote_files), error = function(e) {
+      message("The snapshots of the recordings could not be checked: ", conditionMessage(e))
+      NULL
+    })
+  }
 
   # metadata rows without any fly
   cell <- function(col, rows) if (col %in% names(metadata)) metadata[[col]][rows] else NA
@@ -363,10 +376,10 @@ link_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_
 
   usable <- if (!is.null(linked)) linked[as.character(id) %in% flies[status != "error", id]]
   if (is.null(usable) || nrow(usable) == 0) {
-    return(list(problems = found_in_file, monitor = monitor, flies = flies, note = note,
+    return(list(problems = found_in_file, monitor = monitor, flies = flies, note = note, no_snapshots = no_snapshots,
                 title = "None of the flies in the metadata can be loaded: the reason is given for each row"))
   }
-  list(problems = found_in_file, monitor = monitor, linked = usable, flies = flies, note = note)
+  list(problems = found_in_file, monitor = monitor, linked = usable, flies = flies, note = note, no_snapshots = no_snapshots)
 }
 
 #' Load and score the flies of a linked metadata (see link_dataset)
@@ -740,6 +753,12 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
             busy(FALSE)
             problems(res$problems)
             if (!is.null(res$note)) showNotification(res$note, type = "message", duration = 10)
+            # one warning with all the recordings, which replaces that of the previous link
+            removeNotification("fsl_no_snapshots")
+            if (!is.null(res$no_snapshots) && nrow(res$no_snapshots) > 0) {
+              message(snapshots_log(res$no_snapshots))
+              showNotification(snapshots_warning(res$no_snapshots), type = "warning", duration = NULL, id = "fsl_no_snapshots")
+            }
             loaded(NULL)
             if (nrow(res$flies) == 0) {
               linked(NULL)

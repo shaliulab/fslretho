@@ -46,6 +46,9 @@ test_that("the library lets the users listed select flies and keeps the selectio
       session$flushReact()
       expect_true(access())
       expect_equal(state$sheets, c("workbook4 - DD.csv", "workbook4 - mutants.csv"))
+      # the last days by default, then every date
+      expect_equal(nrow(selected_flies()), 1)
+      session$setInputs(dates = as.Date(c("2023-01-01", "2024-03-01")))
       expect_equal(nrow(selected_flies()), 4)
 
       session$setInputs(columns = c("genotype", "sex"))

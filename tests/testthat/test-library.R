@@ -237,6 +237,6 @@ test_that("a library without readable dates works as before", {
 })
 
 test_that("the .csv of a selection without flies can be written", {
-  expect_true(file.exists(write_selection(read_library(character(0))$flies)))
-  expect_true(file.exists(write_selection(data.table::data.table())))
+  expect_true(file.exists(suppressWarnings(write_selection(read_library(character(0))$flies))))
+  expect_true(file.exists(suppressWarnings(write_selection(data.table::data.table()))))
 })

@@ -468,3 +468,103 @@ snapshotViewerServer <- function(id, input_rv, request = reactiveVal(NULL)) {
     }
   )
 }
+
+# Check of the linked recordings ----
+
+#' Does a .db file have snapshots? (a table IMG_SNAPSHOTS with at least one row)
+#'
+#' The file is opened as immutable: SQLite then takes no lock and creates no file beside it, which a read-only connection
+#' does if the database is in WAL mode. What is still in the -wal (or -journal) of a recording is not seen that way, so without
+#' snapshots in such a file nothing can be said.
+#' @return list with status ("ok", "missing", "empty" or "unchecked") and detail (why it could not be checked)
+#' @noRd
+snapshots_status <- function(dbfile) {
+  unchecked <- function(why) list(status = "unchecked", detail = why)
+  if (!file.exists(dbfile)) return(unchecked("the file does not exist"))
+  # SQLite takes a file of 0 bytes as a database without tables
+  if (file.size(dbfile) %in% 0) return(unchecked("the file has 0 bytes"))
+  status <- tryCatch({
+    path <- normalizePath(dbfile)
+    for (special in c("%", "?", "#")) path <- gsub(special, utils::URLencode(special, reserved = TRUE), path, fixed = TRUE)
+    SQLITE_OPEN_URI <- 64L
+    con <- RSQLite::dbConnect(
+      RSQLite::SQLite(), sprintf("file:%s?immutable=1", path),
+      flags = bitwOr(RSQLite::SQLITE_RO, SQLITE_OPEN_URI), synchronous = NULL
+    )
+    on.exit(RSQLite::dbDisconnect(con), add = TRUE)
+    if (nrow(RSQLite::dbGetQuery(con, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'IMG_SNAPSHOTS' LIMIT 1")) == 0) "missing"
+    else if (nrow(RSQLite::dbGetQuery(con, "SELECT 1 FROM IMG_SNAPSHOTS LIMIT 1")) == 0) "empty"
+    else "ok"
+  }, error = function(e) unchecked(conditionMessage(e)))
+  if (is.list(status)) return(status)
+  if (status != "ok" && any(file.size(paste0(dbfile, c("-wal", "-journal"))) > 0, na.rm = TRUE)) {
+    return(unchecked("part of its data is still in its -wal or -journal file"))
+  }
+  list(status = status, detail = "")
+}
+
+#' The linked recordings without snapshots, or that could not be checked
+#'
+#' Each .db file is checked once, every time the flies are linked: a recording still running may be downloaded again later.
+#' @param linked linked metadata of ethoscope flies
+#' @param remote address each .db file was downloaded from (named character, file name -> URL), if any
+#' @return data.table with machine, date, status (see snapshots_status), detail, path and remote (NA if not known), one row per file
+#' @noRd
+files_without_snapshots <- function(linked, remote = character(0)) {
+  files <- data.table::data.table(
+    machine = as.character(linked$machine_name), date = fly_date(linked),
+    path = vapply(linked$file_info, function(x) as.character(x$path), character(1))
+  )
+  files <- unique(files[grepl("\\.db$", path)], by = "path")
+  checks <- lapply(files$path, snapshots_status)
+  files[, status := vapply(checks, function(x) x$status, character(1))]
+  files[, detail := vapply(checks, function(x) x$detail, character(1))]
+  files[, remote := unname(as.character(remote)[match(basename(path), names(remote))])]
+  files[status != "ok"][order(status == "unchecked", date, machine)]
+}
+
+#' What is wrong with each file (see files_without_snapshots)
+#' @noRd
+snapshots_problem <- function(files) {
+  ifelse(files$status == "missing", "no table IMG_SNAPSHOTS",
+         ifelse(files$status == "empty", "the table IMG_SNAPSHOTS is empty", sprintf("could not be checked: %s", files$detail)))
+}
+
+#' Title of the warning
+#' @noRd
+snapshots_title <- function(files) {
+  without <- sum(files$status != "unchecked")
+  unchecked <- sum(files$status == "unchecked")
+  paste(c(
+    if (without > 0) sprintf("%d recording%s no snapshots (IMG_SNAPSHOTS).", without, if (without == 1) " has" else "s have"),
+    if (unchecked > 0) sprintf("%d recording%s could not be checked for snapshots.", unchecked, if (unchecked == 1) "" else "s")
+  ), collapse = " ")
+}
+
+#' The warning, as text for the log of the app
+#' @noRd
+snapshots_log <- function(files) {
+  paste(c(snapshots_title(files), sprintf(
+    "  %s, %s, %s: %s%s", files$machine, files$date, snapshots_problem(files), files$path,
+    ifelse(is.na(files$remote), "", sprintf(" (remote file: %s)", files$remote))
+  )), collapse = "\n")
+}
+
+#' The warning, as shown in the app
+#' @noRd
+snapshots_warning <- function(files) {
+  problem <- snapshots_problem(files)
+  tags$div(
+    class = "fsl-snapshots-warning",
+    tags$b(snapshots_title(files)),
+    tags$p("The flies are linked and can be loaded as usual."),
+    tags$ul(lapply(seq_len(nrow(files)), function(i) {
+      known <- !is.na(files$remote[i])
+      tags$li(
+        tags$b(sprintf("%s, %s:", files$machine[i], files$date[i])), problem[i],
+        tags$div(if (known) "Local copy: ", tags$code(files$path[i])),
+        if (known) tags$div("Remote file: ", tags$code(files$remote[i]))
+      )
+    }))
+  )
+}
