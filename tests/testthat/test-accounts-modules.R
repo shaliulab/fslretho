@@ -48,6 +48,10 @@ test_that("the library lets the users listed select flies and keeps the selectio
       expect_equal(state$sheets, c("workbook4 - DD.csv", "workbook4 - mutants.csv"))
       # the last days by default, then every date
       expect_equal(nrow(selected_flies()), 1)
+      # dates up to today can be chosen, though the sheets end before: no flies, no error
+      expect_match(output$filters_ui$html, sprintf('data-max-date="%s"', lab_today()), fixed = TRUE)
+      session$setInputs(dates = as.Date(c(lab_today(), lab_today())))
+      expect_equal(nrow(selected_flies()), 0)
       session$setInputs(dates = as.Date(c("2023-01-01", "2024-03-01")))
       expect_equal(nrow(selected_flies()), 4)
 

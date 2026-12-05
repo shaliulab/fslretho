@@ -88,10 +88,11 @@ test_that("selections are saved per user and read back", {
 })
 
 test_that("the default dates are the last day of the library and the two days before it", {
-  dates <- function(...) library_dates(data.table::data.table(date = c(...)))
-  expect_equal(dates("2026-11-25", "2023-05-30", " 2026-11-24"), list(range = c("2023-05-30", "2026-11-25"), default = c("2026-11-23", "2026-11-25")))
+  dates <- function(..., today = "2026-12-05") library_dates(data.table::data.table(date = c(...)), today)
+  expect_equal(dates("2026-11-25", "2023-05-30", " 2026-11-24"),
+               list(range = c("2023-05-30", "2026-11-25"), default = c("2026-11-23", "2026-11-25"), last = "2026-12-05"))
   expect_equal(dates("2024-03-01")$default, c("2024-02-28", "2024-03-01"))
-  expect_equal(library_dates(data.table::data.table()), list(range = NULL, default = NULL))
+  expect_equal(library_dates(data.table::data.table()), list(range = NULL, default = NULL, last = NULL))
 
   # empty and unreadable dates are left out when the sheets are read
   dir <- tempfile("library")
@@ -239,4 +240,27 @@ test_that("a library without readable dates works as before", {
 test_that("the .csv of a selection without flies can be written", {
   expect_true(file.exists(suppressWarnings(write_selection(read_library(character(0))$flies))))
   expect_true(file.exists(suppressWarnings(write_selection(data.table::data.table()))))
+})
+
+test_that("dates can be chosen up to today in the lab, or to the last date of the sheets if it is later", {
+  dates <- function(..., today) library_dates(data.table::data.table(date = c(...)), today)
+  # the sheets end before today: today, the default does not change
+  d <- dates("2026-12-01", "2026-12-04", today = "2026-12-05")
+  expect_equal(d$last, "2026-12-05")
+  expect_equal(d$default, c("2026-12-02", "2026-12-04"))
+  # a sheet with a later date (e.g. in the future by mistake)
+  expect_equal(dates("2026-12-01", "2027-01-03", today = "2026-12-05")$last, "2027-01-03")
+  expect_equal(dates("2026-12-05", today = "2026-12-05")$last, "2026-12-05")
+
+  # today is the date in Brussels, not in UTC nor in the time zone of the server
+  utc <- function(x) as.POSIXct(x, tz = "UTC")
+  expect_equal(lab_today(utc("2026-12-05 22:59:59")), "2026-12-05") # 23:59:59 in Brussels (winter, UTC+1)
+  expect_equal(lab_today(utc("2026-12-05 23:00:00")), "2026-12-06") # midnight in Brussels, still the 5th in UTC
+  expect_equal(lab_today(utc("2026-07-05 21:59:59")), "2026-07-05") # summer, UTC+2
+  expect_equal(lab_today(utc("2026-07-05 22:00:00")), "2026-07-06")
+  expect_equal(lab_today(as.POSIXct("2026-12-06 08:00:00", tz = "America/Los_Angeles")), "2026-12-06") # 17:00 in Brussels
+  old <- Sys.getenv("TZ")
+  on.exit(Sys.setenv(TZ = old))
+  Sys.setenv(TZ = "Pacific/Auckland")
+  expect_equal(lab_today(utc("2026-12-05 12:00:00")), "2026-12-05")
 })

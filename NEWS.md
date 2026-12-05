@@ -1,3 +1,8 @@
+fslretho 3.9.1
+---------------------------------------------------------------------
+
+* My metadata library: "Recordings started between" can be set up to today (the date in Brussels), even when no sheet has a fly of today yet. Until now it stopped at the last date found in the sheets. If a sheet has a later date, that date is the limit. The default dates do not change (the last date in the sheets and the two days before it). Today is taken when the page is opened and when the sheets are read again: a page left open past midnight moves on to the new day with "Read the sheets again" or by reloading it.
+
 fslretho 3.9.0
 ---------------------------------------------------------------------
 

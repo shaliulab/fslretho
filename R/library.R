@@ -80,15 +80,27 @@ read_sheets <- function(files) {
   lapply(files, function(path) tryCatch(read_metadata(path), error = function(e) conditionMessage(e)))
 }
 
+#' Time zone of the lab (KU Leuven): "today" is the date there, whatever the clock of the server
+#' @noRd
+LAB_TIME_ZONE <- "Europe/Brussels"
+
+#' Today's date in the lab (YYYY-MM-DD)
+#' @param now the time (POSIXct, any time zone)
+#' @noRd
+lab_today <- function(now = Sys.time()) format(now, "%Y-%m-%d", tz = LAB_TIME_ZONE)
+
 #' Dates of the recordings of a library
 #' @param flies flies of all its sheets (see read_library: their dates are readable)
-#' @return list with range (first and last date) and default (the dates shown until the user chooses others:
-#' the last day and the two days before it). Both are NULL if there are no flies
+#' @param today today's date in the lab (see lab_today)
+#' @return list with range (first and last date of the flies), default (the dates shown until the user chooses
+#' others: the last day and the two days before it) and last (the latest date that can be chosen: today, or the last
+#' day of the flies if it is later, e.g. a date in the future by mistake). All are NULL if there are no flies
 #' @noRd
-library_dates <- function(flies) {
-  if (nrow(flies) == 0) return(list(range = NULL, default = NULL))
+library_dates <- function(flies, today = lab_today()) {
+  if (nrow(flies) == 0) return(list(range = NULL, default = NULL, last = NULL))
   range <- range(trimws(flies$date))
-  list(range = range, default = c(as.character(as.Date(range[2]) - DEFAULT_DAYS_BEFORE), range[2]))
+  list(range = range, default = c(as.character(as.Date(range[2]) - DEFAULT_DAYS_BEFORE), range[2]),
+       last = max(range[2], today))
 }
 
 #' Read the sheets of the library into one table of flies with an ethoscope recording
@@ -276,9 +288,11 @@ libraryServer <- function(id, user) {
         if (is.null(state$sheets)) state$sheets <- sheets()[default == TRUE, file]
       })
 
-      # all the sheets are read once, when the library is opened or read again, whichever are selected
+      # all the sheets are read once, when the library is opened or read again, whichever are selected.
+      # Today (the latest date that can be chosen) is taken then too: a session open past midnight moves on to the
+      # next day when the sheets are read again or the page is reloaded
       tables <- reactive(read_sheets(sheets()$path))
-      all_dates <- reactive(library_dates(read_library(sheets()$path, tables())$flies))
+      all_dates <- reactive(library_dates(read_library(sheets()$path, tables())$flies, lab_today()))
       dates <- reactive(if (state$dates_chosen) state$dates else all_dates()$default)
 
       library_data <- reactive({
@@ -376,7 +390,8 @@ libraryServer <- function(id, user) {
         columns <- isolate(state$columns)
         if (is.null(columns)) columns <- intersect(c("genotype", "sex"), cols)
         shown <- isolate(dates())
-        # the dates of the whole library, so that selecting sheets does not change the dates chosen
+        # the dates of the whole library, so that selecting sheets does not change the dates chosen; up to today,
+        # for recordings whose sheet is not up to date yet
         range <- all_dates()$range
         tagList(
           selectizeInput(
@@ -385,7 +400,7 @@ libraryServer <- function(id, user) {
             options = list(placeholder = "columns to filter by (e.g. genotype)")
           ),
           dateRangeInput(ns("dates"), "Recordings started between", start = shown[1] %||% range[1], end = shown[2] %||% range[2],
-                         min = min(range[1], all_dates()$default[1]), max = range[2], width = "100%"),
+                         min = min(range[1], all_dates()$default[1]), max = all_dates()$last, width = "100%"),
           uiOutput(ns("values_ui"))
         )
       })
