@@ -61,7 +61,7 @@ dependency_versions <- function(pkg = "fslretho", db = utils::installed.packages
 about_credits <- function() {
   tagList(
     tags$p(
-      "Developed at the Sha Liu Lab, KU Leuven-VIB Center for Brain and Disease Research, Leuven, Belgium. ",
+      "Developed at the Liu Lab, VIB-KU Leuven Center for Neuroscience, Leuven, Belgium. ",
       external_link(tagList(icon("github"), "antortjim"), "https://github.com/antortjim")
     ),
     tags$b("Built with"),
