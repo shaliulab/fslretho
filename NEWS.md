@@ -1,3 +1,8 @@
+fslretho 3.9.0
+---------------------------------------------------------------------
+
+* A .db file that cannot be read (malformed, cut short, 0 bytes, without the tables of a recording, or that could not be downloaded from the remote database) only leaves out the flies of its recording: the other recordings are linked and loaded as before. Until now one such file stopped the whole linking or loading (e.g. "database disk image is malformed"). One warning, in the same box as the recordings without snapshots, lists the ethoscope, the date, the path, the reason and the number of flies left out of each of those files; it is also written to the log of the app, and the flies say why in the table. A file that breaks only when loading (e.g. copied again after linking) is left out the same way. Damaged files are not listed again as "could not be checked for snapshots".
+
 fslretho 3.8.0
 ---------------------------------------------------------------------
 

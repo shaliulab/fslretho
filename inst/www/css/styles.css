@@ -481,7 +481,8 @@ li.fsl-account-name {
 }
 
 /* Recordings without snapshots: a wide notification, as it has full paths */
-#shiny-notification-fsl_no_snapshots {
+#shiny-notification-fsl_no_snapshots,
+#shiny-notification-fsl_damaged_load {
   --fsl-width: min(680px, calc(100vw - 30px));
   width: var(--fsl-width);
   /* wider than the panel of the notifications: it grows to the left */
@@ -489,7 +490,7 @@ li.fsl-account-name {
   opacity: 1;
 }
 .fsl-snapshots-warning ul {
-  max-height: 45vh;
+  max-height: 30vh;
   overflow-y: auto;
   padding-left: 18px;
   margin-bottom: 0;
@@ -500,4 +501,11 @@ li.fsl-account-name {
 .fsl-snapshots-warning code {
   white-space: normal;
   word-break: break-all;
+}
+
+/* the damaged files come first, then the recordings without snapshots */
+.fsl-damaged-files + .fsl-snapshots-part {
+  border-top: 1px solid rgba(0, 0, 0, 0.2);
+  margin-top: 8px;
+  padding-top: 8px;
 }

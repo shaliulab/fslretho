@@ -33,7 +33,12 @@ sd_schedule <- function(dbfile) {
     return(out)
   }
   sd_start <- min(starts) - out$start
-  if (sd_start < 0 || sd_start > recording_length(dbfile)) {
+  length <- tryCatch(recording_length(dbfile), error = conditionMessage)
+  if (is.character(length)) {
+    out$problem <- paste0("its length cannot be read (", length, ")")
+    return(out)
+  }
+  if (sd_start < 0 || sd_start > length) {
     out$problem <- sprintf("its SD starts outside the recording (%s GMT)",
                            format(as.POSIXct(min(starts), origin = "1970-01-01", tz = "GMT"), "%Y-%m-%d %H:%M"))
     return(out)

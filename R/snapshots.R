@@ -551,20 +551,16 @@ snapshots_log <- function(files) {
 }
 
 #' The warning, as shown in the app
+#' @param wrap FALSE when it is part of a larger warning (see recordings_warning)
 #' @noRd
-snapshots_warning <- function(files) {
+snapshots_warning <- function(files, wrap = TRUE) {
   problem <- snapshots_problem(files)
-  tags$div(
-    class = "fsl-snapshots-warning",
+  content <- tagList(
     tags$b(snapshots_title(files)),
     tags$p("The flies are linked and can be loaded as usual."),
     tags$ul(lapply(seq_len(nrow(files)), function(i) {
-      known <- !is.na(files$remote[i])
-      tags$li(
-        tags$b(sprintf("%s, %s:", files$machine[i], files$date[i])), problem[i],
-        tags$div(if (known) "Local copy: ", tags$code(files$path[i])),
-        if (known) tags$div("Remote file: ", tags$code(files$remote[i]))
-      )
+      recording_item(files$machine[i], files$date[i], problem[i], files$path[i], files$remote[i])
     }))
   )
+  if (wrap) tags$div(class = "fsl-snapshots-warning", content) else tags$div(class = "fsl-snapshots-part", content)
 }

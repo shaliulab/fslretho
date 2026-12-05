@@ -171,10 +171,11 @@ test_that("linking warns about recordings without snapshots, with the same flies
   ))
   expect_true(any(grepl("1 recording has no snapshots", shown) & grepl("E_001, 2024-01-01, no table IMG_SNAPSHOTS", shown) & grepl(basename(db[1]), shown)))
 
-  # a recording that cannot be read does not stop the others
+  # a recording that cannot be read does not stop the others, and is listed with the damaged files (see test-damaged.R)
   writeLines(rep("this is not a database", 100), db[1])
   res <- suppressWarnings(link())
-  expect_equal(res$no_snapshots$status, "unchecked")
+  expect_equal(nrow(res$no_snapshots), 0)
+  expect_equal(res$damaged$machine, "E_001")
   expect_equal(res$flies[machine == "E_002", status], "ok")
 
   # DAM data has no snapshots to check

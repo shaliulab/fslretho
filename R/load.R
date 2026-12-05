@@ -29,7 +29,7 @@ load_ethoscope_data <- function(metadata, params, progress_file = NULL) {
 
   # with other parameters during the SD, every window is kept once: see load_ethoscope_sd
   load <- if (!is.null(params$intervals)) load_ethoscope_sd else scopr::load_ethoscope
-  dt <- do.call(load, c(
+  run <- function(metadata) do.call(load, c(
     list(
       metadata = metadata,
       # reference_hour is taken from the metadata, fly by fly
@@ -43,11 +43,31 @@ load_ethoscope_data <- function(metadata, params, progress_file = NULL) {
     params
   ))
 
-  if (is.null(dt) || nrow(dt) == 0) stop("none of the flies in the metadata have usable data")
+  # a .db file that cannot be read stops scopr: then every file is loaded on its own, and those that fail are left out
+  damaged <- character(0)
+  dt <- tryCatch(run(metadata), error = function(e) e)
+  files <- fly_dbfile(metadata)
+  if (inherits(dt, "error") && length(unique(files)) > 1) {
+    message("Loading the files one by one, after this error: ", conditionMessage(dt))
+    parts <- lapply(unique(files), function(f) tryCatch(run(metadata[files == f]), error = function(e) e))
+    failed <- vapply(parts, inherits, logical(1), "error")
+    damaged <- stats::setNames(vapply(parts[failed], conditionMessage, character(1)), unique(files)[failed])
+    parts <- Filter(function(d) !is.null(d) && nrow(d) > 0, parts[!failed])
+    dt <- if (length(parts) > 0) behavr::bind_behavr_list(parts) else NULL
+  }
+  if (inherits(dt, "error")) stop(dt)
+  if (is.null(dt) || nrow(dt) == 0) {
+    if (length(damaged) > 0) {
+      stop("none of the .db files could be read: ", paste(sprintf("%s (%s)", basename(names(damaged)), damaged), collapse = "; "))
+    }
+    stop("none of the flies in the metadata have usable data")
+  }
 
   dt <- integrate_annotations(dt)
   # file_info is a list column; simplify it so the dataset can be saved
-  behavr::simplify_behavr(dt, meta = TRUE)
+  dt <- behavr::simplify_behavr(dt, meta = TRUE)
+  data.table::setattr(dt, "fsl_damaged", damaged)
+  dt
 }
 
 #' Experiment start date of each row; the linked metadata has a datetime column instead of date
@@ -82,6 +102,10 @@ remote_file_size <- function(url) {
   if (length(size) == 0) NA_real_ else as.numeric(trimws(size[length(size)]))
 }
 
+#' Download one .db file
+#' @noRd
+download_db <- function(url, destfile) utils::download.file(url, destfile, mode = "wb", method = "libcurl", quiet = TRUE)
+
 #' Link ethoscope metadata, keeping its date column
 #'
 #' scopr::link_ethoscope_metadata (and _remote) drop the date column of the metadata and add a datetime
@@ -107,8 +131,10 @@ link_ethoscope_keep_date <- function(metadata, ..., link = scopr::link_ethoscope
 #' They are copied to result_dir with the same folder structure, and only downloaded when they are
 #' missing or their size differs from the remote file. The size is asked to the server rather than
 #' read from the index, which is out of date for recordings that are still running.
-#' @return list with linked (the linked metadata), note (what was downloaded) and remote (the address of each .db file,
-#' named by its file name)
+#' A file that cannot be downloaded only leaves out its own flies, even if there is an older copy on this computer.
+#' @return list with linked (the linked metadata), note (what was downloaded), remote (the address of each .db file,
+#' named by its file name) and failed (the files that could not be downloaded: data.table with path (local), machine,
+#' date, reason and flies)
 #' @noRd
 link_remote_ethoscope <- function(metadata, remote_dir, index_file, result_dir, progress_file = NULL) {
   if (file.access(result_dir, mode = 2) != 0) {
@@ -120,9 +146,11 @@ link_remote_ethoscope <- function(metadata, remote_dir, index_file, result_dir, 
   files <- suppressMessages(scopr:::build_query(result_dir = remote_dir, query = metadata, index_file = index_file))
   relative <- unique(sub(paste0("^", remote_dir, "/?"), "", files$path))
   downloaded <- 0
+  failed <- stats::setNames(character(0), character(0))
   for (i in seq_along(relative)) {
     url <- paste(remote_dir, relative[i], sep = "/")
     local <- file.path(result_dir, relative[i])
+    reason <- tryCatch({
     remote_size <- remote_file_size(url)
     local_size <- if (file.exists(local)) file.size(local) else NA
     if (is.na(local_size) || is.na(remote_size) || local_size != remote_size) {
@@ -135,28 +163,55 @@ link_remote_ethoscope <- function(metadata, remote_dir, index_file, result_dir, 
       # unique temporary name: two users may download the same file at the same time
       tmp <- tempfile(pattern = basename(local), tmpdir = dirname(local), fileext = ".part")
       on.exit(unlink(tmp), add = TRUE)
-      utils::download.file(url, tmp, mode = "wb", method = "libcurl", quiet = TRUE)
+      download_db(url, tmp)
       if (!file.rename(tmp, local)) stop("could not write ", local)
       downloaded <- downloaded + 1
     }
+    ""
+    }, error = function(e) sprintf("it could not be downloaded (%s)", conditionMessage(e)))
+    if (nzchar(reason)) failed[[local]] <- reason
   }
+  in_files <- file.path(result_dir, sub(paste0("^", remote_dir, "/?"), "", files$path))
+  recording <- db_recording(names(failed))
   list(
     linked = link_ethoscope_keep_date(metadata, result_dir = result_dir),
-    note = sprintf("%d .db file(s) needed: %d downloaded from %s, %d already up to date",
-                   length(relative), downloaded, remote_dir, length(relative) - downloaded),
-    remote = stats::setNames(paste(remote_dir, relative, sep = "/"), basename(relative))
+    note = sprintf("%d .db file(s) needed: %d downloaded from %s, %d already up to date%s",
+                   length(relative), downloaded, remote_dir, length(relative) - downloaded - length(failed),
+                   if (length(failed) > 0) sprintf(", %d could not be downloaded", length(failed)) else ""),
+    remote = stats::setNames(paste(remote_dir, relative, sep = "/"), basename(relative)),
+    failed = data.table::data.table(
+      path = names(failed), machine = recording$machine, date = recording$date, reason = unname(failed),
+      flies = vapply(names(failed), function(p) sum(in_files == p), integer(1))
+    )
   )
 }
 
 #' When the raw data of each ethoscope fly starts and ends, how many rows (frames) it has and its frame rate
 #' @param linked linked metadata of the loaded flies
-#' @return data.table with id, machine, region_id, from, to (POSIXct, GMT), rows and fps
+#' @return data.table with id, machine, region_id, from, to (POSIXct, GMT), rows and fps. Its attribute damaged
+#' tells why each .db file that could not be read failed (named by path): their flies are not in the table
 #' @noRd
 ethoscope_availability <- function(linked) {
-  paths <- sapply(linked$file_info, function(x) x$path)
-  data.table::rbindlist(lapply(unique(paths), function(path) {
-    selected <- paths == path
-    rows <- linked[selected]
+  paths <- vapply(linked$file_info, function(x) as.character(x$path), character(1))
+  damaged <- character(0)
+  out <- data.table::rbindlist(lapply(unique(paths), function(path) {
+    rows <- linked[paths == path]
+    tryCatch(file_availability(path, rows), error = function(e) {
+      damaged[[path]] <<- conditionMessage(e)
+      NULL
+    })
+  }))
+  if (nrow(out) == 0) out <- data.table::data.table(
+    id = character(), machine = character(), region_id = integer(), from = as.POSIXct(character(), tz = "GMT"),
+    to = as.POSIXct(character(), tz = "GMT"), rows = numeric(), fps = numeric()
+  )
+  data.table::setattr(out, "damaged", damaged)
+  out
+}
+
+#' ethoscope_availability of the flies (rows) of one .db file
+#' @noRd
+file_availability <- function(path, rows) {
     start <- as.numeric(suppressMessages(scopr::get_metadata(path))$date_time)
     con <- RSQLite::dbConnect(RSQLite::SQLite(), path, flags = RSQLite::SQLITE_RO)
     on.exit(RSQLite::dbDisconnect(con))
@@ -173,7 +228,6 @@ ethoscope_availability <- function(linked) {
         rows = q$n, fps = if (isTRUE(seconds > 0)) q$n / seconds else NA_real_
       )
     }))
-  }))
 }
 
 #' Same as ethoscope_availability, for DAM data: one row per minute
@@ -220,9 +274,11 @@ no_flies <- function() {
 
 #' The flies of a linked metadata, with the data available for each
 #' @param linked linked metadata, with the column fsl_row (the metadata row of each fly)
-#' @return table of flies as in link_dataset
+#' @param damaged why some .db files cannot be read, named by path (e.g. they could not be downloaded)
+#' @return table of flies as in link_dataset. For ethoscope data, its attribute damaged tells why each .db file that
+#' cannot be read failed (named by path): their flies have an error
 #' @noRd
-linked_flies <- function(linked, monitor, progress_file = NULL) {
+linked_flies <- function(linked, monitor, progress_file = NULL, damaged = character(0)) {
   if (identical(monitor, "dam")) {
     # DAM files are only read when loading: until then, the period asked for in the metadata
     parse <- function(x) as.POSIXct(substr(as.character(x), 1, 19), tz = "GMT", tryFormats = c("%Y-%m-%d %H:%M:%S", "%Y-%m-%d"))
@@ -235,8 +291,23 @@ linked_flies <- function(linked, monitor, progress_file = NULL) {
     ))
   }
   report_progress(progress_file, "Checking the data of each fly", value = 0.9)
-  missing <- flies_without_data(linked)
-  available <- ethoscope_availability(linked[!as.character(id) %in% missing$id])
+  # a damaged .db file only leaves out its own flies
+  paths <- vapply(linked$file_info, function(x) as.character(x$path), character(1))
+  checked <- setdiff(unique(paths), names(damaged))
+  reasons <- vapply(checked, db_damage, character(1))
+  damaged <- c(damaged, reasons[nzchar(reasons)])
+  readable <- !paths %in% names(damaged)
+  missing <- flies_without_data(linked[readable])
+  # an error while reading the tables (e.g. the file is malformed or cut short)
+  unreadable <- grepl("^the .db file cannot be opened", missing$reason)
+  if (any(unreadable)) {
+    files <- paths[match(missing$id[unreadable], as.character(linked$id))]
+    damaged <- c(damaged, stats::setNames(sub("^the .db file cannot be opened \\((.*)\\)$", "\\1", missing$reason[unreadable]), files)[!duplicated(files)])
+    missing <- missing[!unreadable]
+  }
+  readable <- !paths %in% names(damaged)
+  available <- ethoscope_availability(linked[readable & !as.character(id) %in% missing$id])
+  damaged <- c(damaged, attr(available, "damaged"))
   flies <- data.table::data.table(
     id = as.character(linked$id), fsl_row = as.integer(linked$fsl_row), machine = linked$machine_name,
     region_id = as.integer(linked$region_id), date = fly_date(linked), status = "ok", message = ""
@@ -251,7 +322,12 @@ linked_flies <- function(linked, monitor, progress_file = NULL) {
     fix <- if (reason %in% names(NO_DATA_FIXES)) NO_DATA_FIXES[[reason]] else ""
     flies[id == missing$id[i], `:=`(status = "error", message = trimws(paste0(sentence(reason), ". ", fix)))]
   }
-  flies[, names(no_flies()), with = FALSE]
+  for (path in names(damaged)) {
+    flies[id %in% as.character(linked$id)[paths == path], `:=`(status = "error", message = damaged_message(damaged[[path]]))]
+  }
+  flies <- flies[, names(no_flies()), with = FALSE]
+  data.table::setattr(flies, "damaged", damaged)
+  flies
 }
 
 #' Check a metadata, find the recording of each fly and list the flies
@@ -268,6 +344,7 @@ linked_flies <- function(linked, monitor, progress_file = NULL) {
 #'   and message (why the fly cannot be loaded, or a warning)
 #' * note: what was downloaded from a remote database
 #' * no_snapshots: the recordings without snapshots, or that could not be checked (see files_without_snapshots)
+#' * damaged: the .db files that cannot be read, whose flies were left out (see damaged_files)
 #' * title: why nothing can be loaded, if so
 #' @param batches the batches (see metadata_batches) to link; NULL for all. Rows of other batches, and rows
 #' whose date is not in YYYY-MM-DD format, are left out (see select_batch_rows), but rows keep their number
@@ -313,6 +390,7 @@ link_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_
   linked <- NULL
   note <- NULL
   remote_files <- character(0)
+  failed <- NULL
   if (nrow(to_link) > 0) {
     report_progress(progress_file, "Linking the metadata to the recordings", value = 0.1)
     typed <- coerce_metadata(to_link)
@@ -323,15 +401,39 @@ link_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_
       linked <- r$linked
       note <- r$note
       remote_files <- r$remote
+      failed <- r$failed
     } else {
       linked <- suppressWarnings(link_ethoscope_keep_date(typed, result_dir = result_dir))
     }
   }
-  flies <- if (!is.null(linked) && nrow(linked) > 0) linked_flies(linked, monitor, progress_file) else no_flies()
+  has_linked <- !is.null(linked) && nrow(linked) > 0
+  failed_reasons <- character(0)
+  if (!is.null(failed) && nrow(failed) > 0 && has_linked) {
+    # the local copies are found by their file name, which has the ethoscope and the time of the recording
+    linked_paths <- unique(vapply(linked$file_info, function(x) as.character(x$path), character(1)))
+    local <- linked_paths[match(basename(failed$path), basename(linked_paths))]
+    failed[!is.na(local), path := local[!is.na(local)]]
+    failed_reasons <- stats::setNames(failed$reason[!is.na(local)], local[!is.na(local)])
+  }
+  flies <- if (has_linked) linked_flies(linked, monitor, progress_file, damaged = failed_reasons) else no_flies()
+  damaged <- no_damaged_files()
+  readable <- linked
+  if (has_linked && identical(monitor, "ethoscope")) {
+    reasons <- attr(flies, "damaged")
+    damaged <- damaged_files(linked, reasons, remote_files)
+    readable <- linked[!vapply(file_info, function(x) as.character(x$path), character(1)) %in% names(reasons)]
+  }
+  # files that could not be downloaded, and have no copy on this computer
+  lost <- if (!is.null(failed)) failed[!path %in% damaged$path & flies > 0]
+  if (!is.null(lost) && nrow(lost) > 0) {
+    lost[, remote := unname(as.character(remote_files)[match(basename(path), names(remote_files))])]
+    damaged <- rbind(damaged, lost[, names(no_damaged_files()), with = FALSE])
+  }
+  if (nrow(damaged) > 0) damaged <- damaged[order(date, machine)]
 
   # the .db files are on disk by now, also those of a remote database. This check never stops the linking
-  no_snapshots <- if (!is.null(linked) && nrow(linked) > 0 && identical(monitor, "ethoscope")) {
-    tryCatch(files_without_snapshots(linked, remote_files), error = function(e) {
+  no_snapshots <- if (!is.null(readable) && nrow(readable) > 0 && identical(monitor, "ethoscope")) {
+    tryCatch(files_without_snapshots(readable, remote_files), error = function(e) {
       message("The snapshots of the recordings could not be checked: ", conditionMessage(e))
       NULL
     })
@@ -355,6 +457,16 @@ link_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_
     p <- problems[sapply(row_ids, function(ids) r %in% ids)]
     paste(trimws(paste(p$problem, p$fix, sep = ". ")), collapse = " ")
   }
+  # the rows of a file that could not be downloaded say so
+  not_found <- setdiff(to_link$fsl_row, flies$fsl_row)
+  not_found_message <- function(rows) {
+    out <- rep("No recording was found for this row.", length(rows))
+    if (!is.null(lost) && nrow(lost) > 0 && length(rows) > 0) {
+      i <- match(paste(cell("machine_name", rows), cell("date", rows)), paste(lost$machine, lost$date))
+      out[!is.na(i)] <- damaged_message(lost$reason[i[!is.na(i)]])
+    }
+    out
+  }
   first_copy <- function(r) {
     same <- metadata[r, key, with = FALSE][metadata, on = key, nomatch = NULL]
     min(same$fsl_row)
@@ -363,7 +475,7 @@ link_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_
     list(flies),
     lapply(bad, function(r) unlinked(r, row_messages(errors, r))),
     lapply(duplicate, function(r) unlinked(r, sprintf("Same fly as row %d: only the first row is used.", file_rows[first_copy(r)] + 1))),
-    list(unlinked(setdiff(to_link$fsl_row, flies$fsl_row), "No recording was found for this row."))
+    list(unlinked(not_found, not_found_message(not_found)))
   ), use.names = TRUE)
 
   # warnings about some rows are shown next to their flies, which can still be loaded
@@ -377,9 +489,10 @@ link_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_
   usable <- if (!is.null(linked)) linked[as.character(id) %in% flies[status != "error", id]]
   if (is.null(usable) || nrow(usable) == 0) {
     return(list(problems = found_in_file, monitor = monitor, flies = flies, note = note, no_snapshots = no_snapshots,
-                title = "None of the flies in the metadata can be loaded: the reason is given for each row"))
+                damaged = damaged, title = "None of the flies in the metadata can be loaded: the reason is given for each row"))
   }
-  list(problems = found_in_file, monitor = monitor, linked = usable, flies = flies, note = note, no_snapshots = no_snapshots)
+  list(problems = found_in_file, monitor = monitor, linked = usable, flies = flies, note = note, no_snapshots = no_snapshots,
+       damaged = damaged)
 }
 
 #' Load and score the flies of a linked metadata (see link_dataset)
@@ -388,7 +501,8 @@ link_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_
 #' does not align the recordings. DAM data is never aligned
 #' @return list with data (behavr table), not_loaded (ids of the flies that had too little data to be scored),
 #' lost (ids of the flies without data after the alignment), alignment (see align_sd_nights; NULL if not aligned),
-#' warnings (character) and, for DAM data, availability (see dam_availability)
+#' warnings (character), damaged (the .db files that could not be read, see damaged_files), left_out (id and reason of
+#' their flies, which are not in not_loaded) and, for DAM data, availability (see dam_availability)
 #' @noRd
 load_linked <- function(linked, monitor, params, sd_nights = NULL, progress_file = NULL) {
   linked <- data.table::copy(linked)
@@ -400,7 +514,14 @@ load_linked <- function(linked, monitor, params, sd_nights = NULL, progress_file
     return(list(data = dt, not_loaded = character(0), availability = dam_availability(dt)))
   }
   dt <- load_ethoscope_data(linked, params, progress_file)
-  out <- list(data = dt, not_loaded = setdiff(as.character(linked$id), as.character(behavr::meta(dt)$id)))
+  reasons <- attr(dt, "fsl_damaged")
+  data.table::setattr(dt, "fsl_damaged", NULL)
+  damaged <- damaged_files(linked, reasons)
+  in_damaged <- fly_dbfile(linked) %in% names(reasons)
+  left_out <- data.table::data.table(id = as.character(linked$id)[in_damaged], reason = unname(reasons[fly_dbfile(linked)[in_damaged]]))
+  out <- list(data = dt, not_loaded = setdiff(as.character(linked$id), c(as.character(behavr::meta(dt)$id), left_out$id)),
+              damaged = damaged, left_out = left_out)
+  if (nrow(damaged) > 0) message(damaged_log(damaged))
   if (is_empty_nights(sd_nights)) {
     problems <- unique(sd_alignment(behavr::meta(dt), NA)[grepl("cannot be read", problem), .(dbfile, problem)])
     if (nrow(problems) > 0) {
@@ -435,6 +556,8 @@ flies_after_load <- function(flies, result) {
   loaded <- as.character(behavr::meta(result$data)$id)
   flies[id %in% loaded, status := "loaded"]
   flies[id %in% result$not_loaded, `:=`(status = "error", message = TOO_LITTLE_DATA)]
+  d <- result$left_out
+  if (!is.null(d) && nrow(d) > 0) flies[d, on = "id", `:=`(status = "error", message = damaged_message(i.reason))]
   # still selectable: it can be loaded with another number of nights
   flies[id %in% result$lost, `:=`(status = "warning", message = NO_DATA_AFTER_ALIGNMENT)]
   a <- result$availability
@@ -753,11 +876,13 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
             busy(FALSE)
             problems(res$problems)
             if (!is.null(res$note)) showNotification(res$note, type = "message", duration = 10)
-            # one warning with all the recordings, which replaces that of the previous link
+            # one warning with all the recordings, which replaces those of the previous link and load
             removeNotification("fsl_no_snapshots")
-            if (!is.null(res$no_snapshots) && nrow(res$no_snapshots) > 0) {
-              message(snapshots_log(res$no_snapshots))
-              showNotification(snapshots_warning(res$no_snapshots), type = "warning", duration = NULL, id = "fsl_no_snapshots")
+            removeNotification("fsl_damaged_load")
+            warning <- recordings_warning(res$damaged, res$no_snapshots)
+            if (!is.null(warning)) {
+              message(recordings_log(res$damaged, res$no_snapshots))
+              showNotification(warning, type = "warning", duration = NULL, id = "fsl_no_snapshots")
             }
             loaded(NULL)
             if (nrow(res$flies) == 0) {
@@ -814,8 +939,12 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
           on_done = function(res) {
             busy(FALSE)
             loaded(res)
-            # flies that could not be scored lose their checkbox
-            selected(setdiff(isolate(selected()), res$not_loaded))
+            # flies that could not be scored, or whose file could not be read, lose their checkbox
+            selected(setdiff(isolate(selected()), c(res$not_loaded, res$left_out$id)))
+            removeNotification("fsl_damaged_load")
+            if (!is.null(res$damaged) && nrow(res$damaged) > 0) {
+              showNotification(recordings_warning(res$damaged), type = "warning", duration = NULL, id = "fsl_damaged_load")
+            }
             n <- nrow(behavr::meta(res$data))
             if (length(res$not_loaded) > 0) {
               showNotification(sprintf("Loaded %d flies; %d had too little data to be scored (see the table)", n, length(res$not_loaded)),
