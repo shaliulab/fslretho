@@ -57,7 +57,20 @@ esquisseModuleUI <- function(id) {
   )
 }
 
+#' Is the data of esquisse (filtered) made from this behavr dataset?
+#'
+#' When a dataset replaces another (a session, a metadata file, the library, a reload), the new data arrives here before
+#' esquisse has filtered it: its data is still that of the previous dataset, with other flies and columns.
+#' @noRd
+filtered_from <- function(b, dt) {
+  meta <- behavr::meta(b)
+  all(names(meta) %in% names(dt)) && all(unique(as.character(dt$id)) %in% as.character(meta$id))
+}
+
 #' Apply the filters made in esquisse to the original (behavr) dataset
+#'
+#' Until esquisse has the new dataset, the new dataset is passed on without filters; once esquisse has filtered it (the
+#' filters that still apply to its columns are kept by esquisse), the filtered dataset replaces it.
 #' @noRd
 esquisseReplayServer <- function(id, data_rv, esquisse_rv) {
   moduleServer(
@@ -67,7 +80,9 @@ esquisseReplayServer <- function(id, data_rv, esquisse_rv) {
       observeEvent(c(data_rv$time, esquisse_rv$time), {
         req(data_rv$data, esquisse_rv$data)
         safely(context = "applying the plot filters", {
-          set_dataset(output_rv, behavr::unjoin(data_rv$data, esquisse_rv$data), data_rv$name)
+          b <- data_rv$data
+          dt <- esquisse_rv$data
+          set_dataset(output_rv, if (filtered_from(b, dt)) behavr::unjoin(b, dt) else b, data_rv$name)
         })
       }, ignoreInit = TRUE)
       output_rv

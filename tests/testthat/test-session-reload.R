@@ -225,3 +225,49 @@ test_that("opening a session fills the nights to keep it was aligned with, and r
     }
   ))
 })
+
+test_that("the plot filters of a dataset are not applied to the dataset that replaces it", {
+  fly_data <- function(ids, cols) {
+    meta <- data.table::data.table(id = ids, key = "id")
+    for (col in cols) meta[, (col) := "x"]
+    d <- data.table::data.table(id = rep(ids, each = 3), t = rep(1:3, length(ids)), asleep = TRUE, key = "id")
+    behavr::behavr(d, meta)
+  }
+  plotted <- function(b, keep = NULL) {
+    dt <- data.table::as.data.table(behavr::rejoin(b))
+    if (is.null(keep)) dt else dt[id %in% keep]
+  }
+  a <- fly_data(c("a1", "a2"), c("sheet", "genotype"))
+  b <- fly_data(c("b1", "b2"), "genotype")
+  data_rv <- dataset_rv()
+  esq_rv <- dataset_rv()
+  shown <- capture_messages(testServer(esquisseReplayServer, args = list(data_rv = data_rv, esquisse_rv = esq_rv), {
+    session$flushReact()
+    set_dataset(data_rv, a, "a.csv")
+    set_dataset(esq_rv, plotted(a, "a1"), "a.csv")
+    session$flushReact()
+    expect_equal(as.character(behavr::meta(output_rv$data)$id), "a1")
+    # a session (or a metadata file, the library, a reload) replaces it: esquisse still has the old data
+    set_dataset(data_rv, b, "b.csv")
+    session$flushReact()
+    expect_equal(as.character(behavr::meta(output_rv$data)$id), c("b1", "b2"))
+    expect_equal(output_rv$name, "b.csv")
+    # then esquisse filters the new data
+    set_dataset(esq_rv, plotted(b, "b2"), "b.csv")
+    session$flushReact()
+    expect_equal(as.character(behavr::meta(output_rv$data)$id), "b2")
+    # and back: the new data has more columns than esquisse's
+    set_dataset(data_rv, a, "a.csv")
+    session$flushReact()
+    expect_equal(as.character(behavr::meta(output_rv$data)$id), c("a1", "a2"))
+    # the same flies again (a reload): the filters still apply
+    set_dataset(esq_rv, plotted(a, "a2"), "a.csv")
+    set_dataset(data_rv, a, "a.csv")
+    session$flushReact()
+    expect_equal(as.character(behavr::meta(output_rv$data)$id), "a2")
+  }))
+  expect_false(any(grepl("Error while applying the plot filters", shown)))
+  expect_true(filtered_from(a, plotted(a, "a1")))
+  expect_false(filtered_from(b, plotted(a)))
+  expect_false(filtered_from(a, plotted(b)))
+})
