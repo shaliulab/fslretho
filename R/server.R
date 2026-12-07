@@ -16,7 +16,8 @@ server <- function(input, output, session) {
   scoring <- scoringParamsServer("scoring")
   load <- loadDataServer("loadData", reload = reactive(input$reload), params = scoring, parent_session = session, user = user)
   # the last dataset loaded, either from the database or from a saved session
-  loaded_data <- sessionsServer("sessions", load$dataset, user = user, restore_selection = load$restore_selection)
+  loaded_data <- sessionsServer("sessions", load$dataset, user = user, restore_selection = load$restore_selection,
+                                use_session = load$use_session)
 
   output$dataset_name <- renderText(dataset_title(loaded_data$name, loaded_data$data))
   # the Raw tab opens the snapshot closest to the time clicked

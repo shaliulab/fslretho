@@ -1,0 +1,157 @@
+context("reload of a session")
+
+example_results <- function() file.path(scopr::scopr_example_dir(), "ethoscope_results")
+reload_params <- reactive(list(velocity_correction_coef = 0.0048, min_time_immobile = 300, time_window_length = 10,
+                               curate = FALSE, FUN = NULL))
+csv <- function(lines) {
+  path <- tempfile(fileext = ".csv")
+  writeLines(lines, path)
+  list(name = basename(path), datapath = path)
+}
+# two metadata files with different flies
+META_A <- c("machine_name,date,region_id,reference_hour,genotype", "E_029,2016-01-25,1,7,a", "E_029,2016-01-25,2,7,a")
+META_B <- c("machine_name,date,region_id,reference_hour,genotype", "E_014,2016-02-17,1,7,b", "E_014,2016-02-17,2,7,b")
+
+# The Load tab and the sessions, wired as in server.R; reload is the button of the top bar
+reload_app <- function(id, reload, user = reactive(NULL)) {
+  moduleServer(id, function(input, output, session) {
+    load <- loadDataServer("load", reload = reload, params = reload_params, parent_session = NULL, user = user)
+    shown <- sessionsServer("sessions", load$dataset, user = user, restore_selection = load$restore_selection,
+                            use_session = load$use_session)
+    list(load = load, shown = shown)
+  })
+}
+machines <- function(rv) sort(unique(as.character(behavr::meta(rv$data)$machine_name)))
+
+# sessions "A" and "B" (flies of META_A and META_B) in a temporary shared folder; the code runs with it
+with_sessions <- function(code) {
+  shared <- tempfile("sessions")
+  dir.create(shared)
+  with_conf(list(folders = list(sessions = list(path = shared)), scopr = list(folders = list(results = list(path = example_results())))), {
+    testServer(reload_app, args = list(reload = reactive(0)), {
+      for (s in list(list("A", META_A), list("B", META_B))) {
+        session$setInputs(`load-metadata` = csv(s[[2]]), `load-result_dir` = example_results(), `load-source` = "local")
+        session$setInputs(`load-link_load` = runif(1))
+        session$setInputs(`sessions-name` = s[[1]], `sessions-save` = runif(1))
+      }
+    })
+    force(code(shared))
+  })
+}
+
+test_that("the flies of a session are linked again from its own metadata", {
+  with_sessions(function(shared) {
+    d <- readRDS(file.path(shared, "A.rds"))
+    m <- session_metadata(d$data)
+    expect_equal(m$problem, "")
+    expect_equal(names(m$metadata), c("machine_name", "region_id", "reference_hour", "genotype", "date", "time"))
+    expect_equal(m$metadata$date, c("2016-01-25", "2016-01-25"))
+    expect_equal(m$metadata$time, c("21:14:55", "21:14:55"))
+  })
+})
+
+test_that("reload after opening a session loads the session's flies, whatever was loaded before", {
+  with_sessions(function(shared) {
+    reload <- reactiveVal(0)
+    testServer(reload_app, args = list(reload = reload), {
+      session$setInputs(`load-result_dir` = example_results(), `load-source` = "local")
+      # 1. nothing loaded before: reload used to do nothing
+      session$setInputs(`sessions-session` = "shared/A", `sessions-load` = 1)
+      expect_equal(machines(shown), "E_029")
+      expect_equal(load$dataset$time, NULL)
+      reload(1)
+      session$flushReact()
+      expect_equal(machines(load$dataset), "E_029")
+      expect_equal(machines(shown), "E_029")
+      expect_equal(nrow(behavr::meta(shown$data)), 2)
+      expect_equal(shown$name, readRDS(file.path(shared, "A.rds"))$name)
+
+      # 2. metadata B loaded, then session A: reload used to load B over A
+      session$setInputs(`load-metadata` = csv(META_B))
+      session$setInputs(`load-link_load` = 1)
+      expect_equal(machines(shown), "E_014")
+      session$setInputs(`sessions-session` = "shared/A", `sessions-load` = 2)
+      expect_equal(machines(shown), "E_029")
+      reload(2)
+      session$flushReact()
+      expect_equal(machines(shown), "E_029")
+
+      # 3. session A, then a new metadata file: that file is the source again
+      session$setInputs(`load-metadata` = csv(META_B))
+      reload(3)
+      session$flushReact()
+      session$setInputs(`load-load` = 1)
+      expect_equal(machines(shown), "E_014")
+      reload(4)
+      session$flushReact()
+      expect_equal(machines(shown), "E_014")
+
+      # 4. session A, then session B
+      session$setInputs(`sessions-session` = "shared/A", `sessions-load` = 3)
+      session$setInputs(`sessions-session` = "shared/B", `sessions-load` = 4)
+      reload(5)
+      session$flushReact()
+      expect_equal(machines(shown), "E_014")
+    })
+  })
+})
+
+test_that("a session opened after a selection of the metadata library is what reload loads", {
+  with_sessions(function(shared) {
+    users <- tempfile("users")
+    lib <- library_dir()
+    with_conf(list(folders = list(users = list(path = users)), metadata_library = list(path = lib, users = "alice")), {
+      reload <- reactiveVal(0)
+      testServer(reload_app, args = list(reload = reload, user = reactive("alice")), {
+        session$setInputs(`load-result_dir` = example_results(), `load-source` = "local")
+        session$flushReact()
+        session$setInputs(`load-library-use` = 1)
+        expect_equal(load$source()$kind, "library")
+        expect_equal(load$dataset$time, NULL)
+        session$setInputs(`sessions-session` = "shared/A", `sessions-load` = 1)
+        reload(1)
+        session$flushReact()
+        expect_equal(machines(shown), "E_029")
+        expect_equal(machines(load$dataset), "E_029")
+      })
+    })
+  })
+})
+
+test_that("old sessions are reloaded with what they have, or say why they cannot be", {
+  with_sessions(function(shared) {
+    d <- readRDS(file.path(shared, "A.rds"))
+    # saved by an old version: no query, user nor time of saving, and no date column (only datetime)
+    old <- data.table::copy(d$data)
+    behavr::setmeta(old, data.table::as.data.table(behavr::meta(old))[, date := NULL])
+    saveRDS(list(data = old, name = "old.csv"), file.path(shared, "old.rds"))
+    # without the ethoscope of its flies: it cannot be linked again
+    broken <- data.table::copy(d$data)
+    behavr::setmeta(broken, data.table::as.data.table(behavr::meta(broken))[, machine_name := NULL])
+    saveRDS(list(data = broken, name = "broken.csv"), file.path(shared, "broken.rds"))
+    expect_match(session_metadata(broken)$problem, "machine_name")
+
+    reload <- reactiveVal(0)
+    testServer(reload_app, args = list(reload = reload), {
+      session$setInputs(`load-result_dir` = example_results(), `load-source` = "local")
+      session$setInputs(`sessions-session` = "shared/old", `sessions-load` = 1)
+      reload(1)
+      session$flushReact()
+      expect_equal(machines(shown), "E_029")
+      expect_equal(nrow(behavr::meta(shown$data)), 2)
+
+      # B loaded, then the broken session: reload does not load B (nor anything else) and says why
+      session$setInputs(`load-metadata` = csv(META_B))
+      session$setInputs(`load-link_load` = 1)
+      session$setInputs(`sessions-session` = "shared/broken", `sessions-load` = 2)
+      before <- load$dataset$time
+      reload(2)
+      session$flushReact()
+      expect_equal(load$dataset$time, before)
+      expect_null(shown$data$machine_name)
+      expect_equal(nrow(behavr::meta(shown$data)), 2)
+      expect_false("machine_name" %in% names(behavr::meta(shown$data)))
+      expect_match(load$source()$problem, "machine_name")
+    })
+  })
+})

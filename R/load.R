@@ -697,7 +697,8 @@ loadDataUI <- function(id) {
 #' @param user reactive, the username (NULL if not signed in), for the metadata library
 #' @return list with dataset (reactiveValues with data, name, time, query), result_dir, result_dir_dam,
 #' selected_ids (the ids of the flies loaded, if only some of the flies were selected; NULL otherwise)
-#' and restore_selection (function(query) showing a selection in the metadata library)
+#' restore_selection (function(query) showing a selection in the metadata library) and use_session (function(session_name,
+#' data, name, query) making the flies of a saved session opened the metadata to link and reload)
 #' @noRd
 loadDataServer <- function(id, reload, params, parent_session, user = reactive(NULL)) {
   moduleServer(
@@ -729,16 +730,19 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
         loaded(NULL)
         problems(NULL)
       }
-      # The metadata to link: list(paths, name, query), from the file uploaded or the metadata library
-      # (query: the selection of the library, see library.R)
+      # The metadata to link (and to reload): list(paths, name, query, kind, label), from the last source of data:
+      # the file uploaded, the metadata library or a saved session opened (query: the selection of the library, see
+      # library.R; kind: file, library or session; label: what the reload button loads)
       metadata_source <- reactiveVal(NULL)
       library <- libraryServer("library", user)
       observeEvent(input$metadata, {
-        metadata_source(list(paths = input$metadata$datapath, name = input$metadata$name[1], query = NULL))
+        metadata_source(list(paths = input$metadata$datapath, name = input$metadata$name[1], query = NULL, kind = "file",
+                             label = sprintf("the metadata file %s", input$metadata$name[1])))
       })
       observeEvent(library$chosen(), {
         chosen <- library$chosen()
-        metadata_source(list(paths = chosen$path, name = chosen$name, query = chosen$query))
+        metadata_source(list(paths = chosen$path, name = chosen$name, query = chosen$query, kind = "library",
+                             label = sprintf("the selection of my metadata library (%s)", describe_selection(chosen$query))))
         clear()
         # every batch of the selection (its dates are chosen in the library)
         selected_batches(names(batches()))
@@ -750,13 +754,45 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
       })
       # signing out forgets a selection of the library
       observeEvent(user(), ignoreInit = TRUE, ignoreNULL = FALSE, {
-        if (!is.null(metadata_source()$query) && !library$access()) {
+        if (identical(metadata_source()$kind, "library") && !library$access()) {
           metadata_source(NULL)
           clear()
         }
       })
+      # A saved session opened: its flies are the metadata now, so that reload (and Link) loads them again,
+      # instead of the metadata used before it. The file uploaded before is no longer shown as in use
+      use_session <- function(session_name, data, name, query = NULL) isolate({
+        m <- session_metadata(data)
+        path <- NULL
+        if (!is.null(m$metadata)) {
+          path <- file.path(tempdir(), sprintf("session_%s.csv", clean_name(session_name)))
+          data.table::fwrite(m$metadata, path)
+        }
+        clear()
+        metadata_source(list(paths = path, name = name, query = query, kind = "session", session = session_name,
+                             label = sprintf("the flies of the session %s", session_name), problem = m$problem))
+        session$sendCustomMessage("fsl-clear-file-input", session$ns("metadata"))
+      })
+      # what the reload button (top bar) loads, in its tooltip
+      observe({
+        s <- metadata_source()
+        title <- if (is.null(s)) {
+          "Reload: nothing to reload yet (upload a metadata file, use my metadata library or open a session)"
+        } else {
+          sprintf("Reload: link again and load %s", s$label %||% "the current metadata")
+        }
+        session$sendCustomMessage("fsl-reload-title", title)
+      })
       output$source_info <- renderUI({
         s <- metadata_source()
+        if (identical(s$kind, "session")) {
+          if (is.null(s$paths)) {
+            return(helpText(icon("exclamation-triangle"), sprintf("Metadata: session %s, which cannot be linked again: %s.", s$session, s$problem)))
+          }
+          return(helpText(icon("folder-open"), sprintf(
+            "Metadata: the %d flies of the session %s. Reload (top bar) or Link loads them again.", nrow(read_metadata(s$paths)), s$session
+          )))
+        }
         if (is.null(s) || is.null(s$query)) return(NULL)
         helpText(icon("table"), sprintf("Metadata: %d flies from my metadata library (%s).",
                                        nrow(read_metadata(s$paths)), describe_selection(s$query)))
@@ -970,9 +1006,19 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
       observeEvent(input$link_load, run_link(then_load = TRUE))
       observeEvent(input$load, run_load())
       # reload: link again (downloading recordings that changed) and load the same selection
+      # (the last source of data: a metadata file, the metadata library or a saved session)
       observeEvent(reload(), ignoreInit = TRUE, {
-        req(metadata_source())
-        run_link(keep_selection = TRUE, then_load = !is.null(loaded()))
+        s <- metadata_source()
+        if (is.null(s)) {
+          showNotification("Nothing to reload: upload a metadata file, use my metadata library or open a saved session first.", type = "warning")
+          return()
+        }
+        if (identical(s$kind, "session") && is.null(s$paths)) {
+          showNotification(sprintf("The session %s cannot be reloaded: %s. Nothing was loaded.", s$session, s$problem), type = "error", duration = NULL)
+          return()
+        }
+        # a session is loaded again as a whole
+        run_link(keep_selection = TRUE, then_load = !is.null(loaded()) || identical(s$kind, "session"))
       })
       # new scoring parameters: score the loaded flies again (once the current load is done, if busy)
       observeEvent(params(), ignoreInit = TRUE, {
@@ -1040,6 +1086,9 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
         dataset = output_rv,
         result_dir = reactive(input$result_dir), result_dir_dam = reactive(input$result_dir_dam),
         restore_selection = library$restore,
+        use_session = use_session,
+        # the metadata that Link and reload use (see metadata_source)
+        source = metadata_source,
         selected_ids = reactive({
           l <- loaded()
           if (is.null(l) || is.null(linked())) return(NULL)

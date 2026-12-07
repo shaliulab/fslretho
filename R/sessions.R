@@ -76,9 +76,12 @@ sessionsUI <- function(id) {
 #' @param loaded dataset coming from the Load tab (with the slot query if it comes from the metadata library)
 #' @param user reactive, the username (NULL if not signed in)
 #' @param restore_selection function(query) showing the selection of the metadata library of a session
+#' @param use_session function(session_name, data, name, query) called when a session is opened, so that reload loads
+#' its flies (see loadDataServer)
 #' @return dataset: the last one loaded, either from the Load tab or from a saved session
 #' @noRd
-sessionsServer <- function(id, loaded, user = reactive(NULL), restore_selection = function(query) NULL) {
+sessionsServer <- function(id, loaded, user = reactive(NULL), restore_selection = function(query) NULL,
+                           use_session = function(session_name, data, name, query) NULL) {
   moduleServer(
     id,
     function(input, output, session) {
@@ -183,6 +186,7 @@ sessionsServer <- function(id, loaded, user = reactive(NULL), restore_selection 
           s <- parse_session_value(input$session)
           d <- readRDS(file.path(sessions_dir(s$where, user()), paste0(s$name, ".rds")))
           set_dataset(output_rv, d$data, d$name, d$query)
+          use_session(s$name, d$data, d$name, d$query)
           if (has_double_sd_scoring(d$data)) {
             showNotification(
               paste("This session was saved by a version before 3.5.0, with different parameters during SD: its data has the SD",
@@ -233,4 +237,52 @@ sessionsServer <- function(id, loaded, user = reactive(NULL), restore_selection 
       output_rv
     }
   )
+}
+
+# Reload of a session ----
+#
+# A session keeps the scored data of its flies, with their metadata (the columns of the metadata file or library, plus
+# those added by the linking and the loading). The metadata to link the session's flies again is rebuilt from it, so
+# sessions saved by any version can be reloaded.
+
+#' Columns that the linking (scopr, damr) and the loading add to the metadata of the flies
+#' @noRd
+SESSION_ADDED_COLUMNS <- c("id", "file_info", "machine_id", "datetime", "id_simple", "fly_count", "start_sd", "end_sd",
+                           "sd_nights_kept", "sd_shift_days", "sd_scored", "experiment_id", "fsl_row")
+
+#' The metadata of the flies of a session, to link and load them again
+#' @param data the behavr table of the session
+#' @return list with metadata (data.table, one row per fly, NULL if it cannot be rebuilt) and problem (why not; "" if it can)
+#' @noRd
+session_metadata <- function(data) {
+  fail <- function(problem) list(metadata = NULL, problem = problem)
+  if (!behavr::is.behavr(data)) return(fail("the session has no data of flies"))
+  meta <- data.table::copy(data.table::as.data.table(behavr::meta(data)))
+  if (nrow(meta) == 0) return(fail("the session has no flies"))
+  as_text <- function(x) if (inherits(x, "POSIXct")) format(x, "%Y-%m-%d %H:%M:%S", tz = "UTC") else as.character(x)
+  path <- if ("file_info" %in% names(meta)) vapply(meta$file_info, function(x) as.character(if (is.list(x)) x$path else x)[1], character(1))
+  if (all(c("start_datetime", "stop_datetime") %in% names(meta)) && !"machine_name" %in% names(meta)) {
+    # DAM: the file of the monitor, from the path of the data
+    if (!"file" %in% names(meta)) {
+      if (is.null(path)) return(fail("the session does not say which DAM file each fly comes from"))
+      meta[, file := basename(path)]
+    }
+    for (col in c("start_datetime", "stop_datetime")) data.table::set(meta, j = col, value = as_text(meta[[col]]))
+  } else {
+    if (!all(c("machine_name", "region_id") %in% names(meta))) {
+      return(fail("the session does not have the ethoscope (machine_name) and the ROI (region_id) of its flies"))
+    }
+    start <- if ("datetime" %in% names(meta)) as.POSIXct(meta$datetime, tz = "UTC")
+    if (!"date" %in% names(meta)) {
+      if (is.null(start)) return(fail("the session does not have the date of the recordings of its flies"))
+      meta[, date := format(start, "%Y-%m-%d", tz = "UTC")]
+    }
+    # the time the recording started: the same recording is linked, even if another one started later that day
+    if (!"time" %in% names(meta) && !is.null(start)) meta[, time := format(start, "%H:%M:%S", tz = "UTC")]
+    meta[, date := as_text(date)]
+  }
+  meta[, intersect(names(meta), SESSION_ADDED_COLUMNS) := NULL]
+  # list columns cannot be written to a .csv file
+  for (col in names(meta)) if (is.list(meta[[col]])) data.table::set(meta, j = col, value = vapply(meta[[col]], function(x) paste(as.character(unlist(x)), collapse = ";"), character(1)))
+  list(metadata = meta, problem = "")
 }

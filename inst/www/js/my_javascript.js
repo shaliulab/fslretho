@@ -81,3 +81,15 @@ $(document).on('mouseleave', '.fsl-snapshot-hover', function () {
   var tip = document.querySelector('.fsl-snapshot-tip');
   if (tip) tip.style.display = 'none';
 });
+
+// Reload button: its tooltip says what it loads (the metadata file, the library selection or the session)
+Shiny.addCustomMessageHandler('fsl-reload-title', function (title) {
+  $('#reload').attr('title', title).attr('aria-label', title);
+});
+// A saved session opened: the metadata file uploaded before is no longer in use, so its name is cleared
+Shiny.addCustomMessageHandler('fsl-clear-file-input', function (id) {
+  var input = $('#' + id);
+  input.val('');
+  input.closest('.input-group').find('input[type=text]').val('');
+  $('#' + id + '_progress').css('visibility', 'hidden').find('.progress-bar').css('width', '0%');
+});

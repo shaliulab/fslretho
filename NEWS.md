@@ -1,3 +1,8 @@
+fslretho 3.10.0
+---------------------------------------------------------------------
+
+* Reload (top bar) loads again the last source of data. After a saved session is opened, that is the session: its flies are linked again (downloading the recordings that changed) and loaded, with the scoring parameters of the top bar and the nights to keep of the Load tab, as for a metadata file. Until now reload did nothing if no metadata had been uploaded before, or loaded that earlier metadata over the session. Uploading a metadata file or using my metadata library afterwards makes it the source again. The metadata of a session is rebuilt from the flies it keeps, so sessions saved by earlier versions can be reloaded too; one that cannot (e.g. without the ethoscope of its flies) says why, and nothing is loaded. The tooltip of the reload button says what it will load, and the Load tab names the session instead of the metadata file used before it.
+
 fslretho 3.9.1
 ---------------------------------------------------------------------
 

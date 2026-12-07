@@ -59,7 +59,7 @@ get_header <- function() {
     ),
     tags$li(class = "dropdown fsl-header-item fsl-account-name", title = "Signed in as",
             uiOutput("account_name", inline = TRUE)),
-    tags$li(class = "dropdown fsl-header-item", actionButton("reload", "", icon = icon("redo"), title = "Link the metadata again and load the same flies")),
+    tags$li(class = "dropdown fsl-header-item", actionButton("reload", "", icon = icon("redo"), title = "Reload: nothing to reload yet (upload a metadata file, use my metadata library or open a session)")),
     tags$li(class = "dropdown fsl-header-item", div(class = "fsl-dataset-name", textOutput("dataset_name", inline = TRUE))),
     tags$li(class = "dropdown fsl-header-item fsl-version", version_label())
   )

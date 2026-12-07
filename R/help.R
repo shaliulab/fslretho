@@ -342,8 +342,10 @@ help_other <- function() {
       "The Sessions menu (top bar) saves the loaded dataset on the server under the name you type, and opens ",
       "a saved one, which is much faster than loading from the database again. Shared sessions are visible to every user; ",
       "signed-in users can also save sessions only for themselves (they can delete those). ",
-      "The reload button (top right) links the current metadata again (downloading the recordings that changed, ",
-      "e.g. one that is still running) and loads the same selection of flies."
+      "The reload button (top right) links the metadata of the last source of data again (downloading the recordings that ",
+      "changed, e.g. one that is still running) and loads the same selection of flies: the metadata file uploaded, the ",
+      "selection of my metadata library, or the flies of the session opened last, whichever came last. Its tooltip says which. ",
+      "A session is reloaded with the scoring parameters of the top bar and the nights to keep of the Load tab."
     ),
     tags$h4("Accounts"),
     tags$p(
