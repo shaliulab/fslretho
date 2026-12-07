@@ -155,3 +155,73 @@ test_that("old sessions are reloaded with what they have, or say why they cannot
     })
   })
 })
+
+test_that("opening a session fills the nights to keep it was aligned with, and reload aligns it the same way", {
+  result_dir <- tempfile("results")
+  write_recording(result_dir, "101", "ETHOSCOPE_101", "2023-04-14_09-30-00", 63, "2023-04-16 19:00:00 > 2023-04-16 22:10:00")
+  write_recording(result_dir, "102", "ETHOSCOPE_102", "2023-04-14_09-40-00", 63)
+  meta <- c("machine_name,date,region_id,reference_hour,genotype",
+            "ETHOSCOPE_101,2023-04-14,1,7,sd", "ETHOSCOPE_101,2023-04-14,2,7,sd", "ETHOSCOPE_102,2023-04-14,1,7,control")
+  params <- reactive(list(velocity_correction_coef = 0.0048, min_time_immobile = 300, time_window_length = 10, curate = TRUE,
+                          FUN = unname(ANNOTATIONS[c("sleep annotation", "SD in-progress annotation")])))
+  app <- function(id, reload) {
+    moduleServer(id, function(input, output, session) {
+      load <- loadDataServer("load", reload = reload, params = params, parent_session = NULL)
+      shown <- sessionsServer("sessions", load$dataset, use_session = load$use_session)
+      list(load = load, shown = shown)
+    })
+  }
+  shared <- tempfile("sessions")
+  dir.create(shared)
+  # what the browser is told to put in the box
+  filled <- NULL
+  with_conf(list(folders = list(sessions = list(path = shared))), testthat::with_mock(
+    `shiny::updateNumericInput` = function(session, inputId, label = NULL, value = NULL, ...) if (inputId == "sd_nights") filled <<- value,
+    {
+      testServer(app, args = list(reload = reactive(0)), {
+        session$setInputs(`load-metadata` = csv(meta), `load-result_dir` = result_dir, `load-source` = "local")
+        session$setInputs(`load-sd_nights` = 1)
+        session$setInputs(`load-link_load` = 1)
+        expect_equal(sd_nights_kept(shown$data), 1)
+        session$setInputs(`sessions-name` = "aligned", `sessions-save` = 1)
+        session$setInputs(`load-sd_nights` = NA)
+        session$setInputs(`load-link_load` = 2)
+        expect_null(sd_nights_kept(shown$data))
+        session$setInputs(`sessions-name` = "plain", `sessions-save` = 2)
+      })
+      aligned <- readRDS(file.path(shared, "aligned.rds"))
+      plain <- readRDS(file.path(shared, "plain.rds"))
+      # saved before the alignment existed: no sd_nights_kept column at all
+      old <- data.table::copy(plain$data)
+      expect_false("sd_nights_kept" %in% names(behavr::meta(old)))
+      saveRDS(list(data = old, name = "old.csv"), file.path(shared, "old.rds"))
+      expect_equal(session_nights(aligned$data), 1)
+      expect_true(is.na(session_nights(plain$data)))
+      expect_true(is.na(session_nights(old)))
+
+      reload <- reactiveVal(0)
+      testServer(app, args = list(reload = reload), {
+        session$setInputs(`load-result_dir` = result_dir, `load-source` = "local", `load-sd_nights` = 3)
+        session$setInputs(`sessions-session` = "shared/aligned", `sessions-load` = 1)
+        expect_equal(filled, 1)
+        # the browser fills the box; reload uses it
+        session$setInputs(`load-sd_nights` = filled)
+        reload(1)
+        session$flushReact()
+        expect_equal(sd_nights_kept(shown$data), 1)
+        expect_equal(shown$data, aligned$data)
+        expect_equal(behavr::meta(shown$data), behavr::meta(aligned$data))
+
+        session$setInputs(`sessions-session` = "shared/plain", `sessions-load` = 2)
+        expect_equal(filled, "")
+        session$setInputs(`sessions-session` = "shared/old", `sessions-load` = 3)
+        expect_equal(filled, "")
+        # what is in the box is used: changed before reloading
+        session$setInputs(`load-sd_nights` = 1)
+        reload(2)
+        session$flushReact()
+        expect_equal(sd_nights_kept(shown$data), 1)
+      })
+    }
+  ))
+})

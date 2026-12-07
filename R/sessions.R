@@ -245,6 +245,14 @@ sessionsServer <- function(id, loaded, user = reactive(NULL), restore_selection 
 # those added by the linking and the loading). The metadata to link the session's flies again is rebuilt from it, so
 # sessions saved by any version can be reloaded.
 
+#' The nights to keep before the first SD night that a session was aligned with (see align_sd_nights)
+#' @return the number of nights, or NA if it was not aligned (or saved before the alignment existed)
+#' @noRd
+session_nights <- function(data) {
+  n <- if (behavr::is.behavr(data)) sd_nights_kept(data)
+  if (is.null(n) || length(n) == 0 || is.na(n)) NA_real_ else as.numeric(n)
+}
+
 #' Columns that the linking (scopr, damr) and the loading add to the metadata of the flies
 #' @noRd
 SESSION_ADDED_COLUMNS <- c("id", "file_info", "machine_id", "datetime", "id_simple", "fly_count", "start_sd", "end_sd",

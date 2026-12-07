@@ -772,6 +772,9 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
         metadata_source(list(paths = path, name = name, query = query, kind = "session", session = session_name,
                              label = sprintf("the flies of the session %s", session_name), problem = m$problem))
         session$sendCustomMessage("fsl-clear-file-input", session$ns("metadata"))
+        # the nights to keep it was aligned with (empty if not aligned), used by reload unless changed
+        nights <- session_nights(data)
+        updateNumericInput(session, "sd_nights", value = if (is.na(nights)) "" else nights)
       })
       # what the reload button (top bar) loads, in its tooltip
       observe({
