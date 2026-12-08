@@ -1,4 +1,4 @@
-id,day,sleep_min_L,sleep_min_D,sleep_min,data_min_L,data_min_D
+id,day,sleep_minutes_L,sleep_minutes_D,sleep_minutes,data_minutes_L,data_minutes_D
 2026-11-19_17-31-39_045aad|01,1,0,613,613,146.5,719
 2026-11-19_17-31-39_045aad|01,2,0,,0,15,0
 2026-11-19_17-31-39_045aad|02,1,0,627,627,147.7,720

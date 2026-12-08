@@ -310,7 +310,7 @@ help_other <- function() {
       list("Sleep (scored)", "One row per fly and window: moving, asleep, sd_on..."),
       list("Sleep (binned)", paste(
         "The bins of the Sleep analysis plot, with its filters: the plotted variable first, then the interval (default / sd),",
-        "then asleep, sleep_min (minutes asleep in the bin), P(Wake) and P(Doze) with the minutes they are computed on",
+        "then asleep, sleep_minutes (minutes asleep in the bin), P(Wake) and P(Doze) with the minutes they are computed on",
         "(n_inactive, n_active), interactions, moving, activity, max_velocity, is_interpolated (windows without data,",
         "filled in) and sd_on, those in the data."
       )),
@@ -324,8 +324,8 @@ help_other <- function() {
       list("Sleep bouts (binned)", "The data of the Bout analysis plot, with its filters: the mean duration of the sleep bouts that start in each bin."),
       list("Sleep bouts (one row per bout)", "The same sleep bouts before binning: when each one starts (t) and its duration, in seconds."),
       list("Sleep summary", paste(
-        "One row per fly and day, with the minutes asleep in the light phase (sleep_min_L, ZT 0-12), in the dark phase (sleep_min_D, ZT 12-24)",
-        "and their sum (sleep_min). Day 1 is ZT 0-24. Empty: no data in that phase. data_min_L and data_min_D are the minutes of data in each",
+        "One row per fly and day, with the minutes asleep in the light phase (sleep_minutes_L, ZT 0-12), in the dark phase (sleep_minutes_D, ZT 12-24)",
+        "and their sum (sleep_minutes). Day 1 is ZT 0-24. Empty: no data in that phase. data_minutes_L and data_minutes_D are the minutes of data in each",
         "phase (720 if complete). Add up the days of a fly to get its total."
       )),
       list("Sleep summary, as plotted", "One row per fly: the bars at the bottom of the Sleep analysis tab."),
@@ -336,7 +336,19 @@ help_other <- function() {
       list("Raw data", "The raw data of the fly last plotted in the Raw tab."),
       list("Periodogram / Spectrogram", "The results of the Period analysis tab.")
     )),
-    tags$p("Each file has the fly (id; the groups in the average of flies), the time (t, in seconds since ZT0) for time series, and the value, with a name saying what it is, e.g. fraction_of_time_asleep or sleep_per_day_min."),
+    tags$p("Each file has the fly (id; the groups in the average of flies), the time (t, in seconds since ZT0) for time series, and the value, with a name saying what it is, e.g. fraction_of_time_asleep or sleep_per_day_minutes."),
+    tags$p(
+      "Since 3.11.0 the columns in minutes end in _minutes, not _min, which could be read as minimum (min_ at the start of a name,",
+      "e.g. min_bout_duration_minutes or min_asleep with the Summary function min, is the minimum). Only the names changed, not the values.",
+      "Scripts that read the old names must use the new ones:"
+    ),
+    tags$table(
+      class = "fsl-help-table",
+      tags$thead(tags$tr(tags$th("Old name"), tags$th("New name"), tags$th("Files"))),
+      tags$tbody(lapply(seq_len(nrow(RENAMED_COLUMNS)), function(i) {
+        tags$tr(tags$td(tags$code(RENAMED_COLUMNS$old[i])), tags$td(tags$code(RENAMED_COLUMNS$new[i])), tags$td(RENAMED_COLUMNS$files[i]))
+      }))
+    ),
     tags$h4("Sessions"),
     tags$p(
       "The Sessions menu (top bar) saves the loaded dataset on the server under the name you type, and opens ",

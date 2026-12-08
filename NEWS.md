@@ -1,3 +1,21 @@
+fslretho 3.11.0
+---------------------------------------------------------------------
+
+* Download datasets (cards and menu): the columns in minutes are renamed from _min to _minutes (e.g. sleep_min is now sleep_minutes), so that they are not read as a minimum. **Scripts that read these columns by their old names will break: use the new names.** Only the names change: the values, the order of the columns and the file names are the same. Columns where min is the minimum keep their name (min_bout_duration_minutes in Sleep bouts summary, and min_asleep, min_moving... with the Summary function min of Sleep binning), as do the columns of your metadata. The plots, their labels (e.g. "Sleep (min)") and saved sessions do not change. The same table is in the Help tab.
+
+  | Old name | New name | Files |
+  |---|---|---|
+  | `sleep_min` | `sleep_minutes` | Sleep (binned); Sleep (binned, average of flies) when it is on the Y axis; Sleep summary; Sleep summary, as plotted (Sleep, whole period shown) |
+  | `sleep_min_L` | `sleep_minutes_L` | Sleep summary |
+  | `sleep_min_D` | `sleep_minutes_D` | Sleep summary |
+  | `data_min_L` | `data_minutes_L` | Sleep summary |
+  | `data_min_D` | `data_minutes_D` | Sleep summary |
+  | `sleep_per_day_min` | `sleep_per_day_minutes` | Sleep summary, as plotted (Sleep, average per day) |
+  | `sleep_in_the_light_phase_per_day_min` | `sleep_in_the_light_phase_per_day_minutes` | Sleep summary, as plotted (Sleep, light phase) |
+  | `sleep_in_the_dark_phase_per_day_min` | `sleep_in_the_dark_phase_per_day_minutes` | Sleep summary, as plotted (Sleep, dark phase) |
+  | `sleep_latency_min` | `sleep_latency_minutes` | Sleep latency (first sleep bout) |
+  | `latency_to_the_longest_sleep_bout_min` | `latency_to_the_longest_sleep_bout_minutes` | Sleep latency (longest sleep bout) |
+
 fslretho 3.10.0
 ---------------------------------------------------------------------
 

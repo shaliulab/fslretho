@@ -1,4 +1,4 @@
-id,sleep_latency_min,nights
+id,sleep_latency_minutes,nights
 2026-11-19_17-31-39_045aad|01,72.17,1
 2026-11-19_17-31-39_045aad|02,9.167,1
 2026-11-19_17-31-39_045aad|03,57.17,1

@@ -39,7 +39,7 @@ DOWNLOAD_DETAILS <- list(
     needs = "Open the Sleep analysis tab first",
     description = paste(
       "Sleep and activity of every fly in time bins: the data of the first plot of the Sleep analysis tab, with its filters.",
-      "The variable on the Y axis comes first, then fraction of time asleep, sleep_min (minutes asleep in the bin),",
+      "The variable on the Y axis comes first, then fraction of time asleep, sleep_minutes (minutes asleep in the bin),",
       "P(Wake) and P(Doze) with the minutes they are computed on (n_inactive, n_active), interactions, movement,",
       "velocity, the fraction of windows filled in because the fly was not tracked, and sd_on.",
       "interval is sd for the bins of an SD scored with its own parameters (for a bin across its start or end, if the SD",
@@ -124,12 +124,12 @@ DOWNLOAD_DETAILS <- list(
     summary = "Minutes asleep per fly, day and phase",
     needs = "Open the Sleep analysis tab first",
     description = paste(
-      "Minutes asleep of every fly in each day: sleep_min_L in the light phase (ZT 0-12 of that day), sleep_min_D in the dark phase",
-      "(ZT 12-24) and sleep_min, their sum. Day 1 is ZT 0-24, day 2 is ZT 24-48..., as in the day filter of the plots (after the",
-      "alignment on the SD, if any). The sum of sleep_min over the days of a fly is its total in the plot \"One value per fly\".",
+      "Minutes asleep of every fly in each day: sleep_minutes_L in the light phase (ZT 0-12 of that day), sleep_minutes_D in the dark phase",
+      "(ZT 12-24) and sleep_minutes, their sum. Day 1 is ZT 0-24, day 2 is ZT 24-48..., as in the day filter of the plots (after the",
+      "alignment on the SD, if any). The sum of sleep_minutes over the days of a fly is its total in the plot \"One value per fly\".",
       "It uses the data of the Sleep analysis plot, with its filters, and does not depend on the variable and period chosen below it.",
-      "A phase without data is empty, not 0, and sleep_min is then that of the other one.",
-      "data_min_L and data_min_D are the minutes of data of each phase: 720 if it is complete, less in the first and last day of",
+      "A phase without data is empty, not 0, and sleep_minutes is then that of the other one.",
+      "data_minutes_L and data_minutes_D are the minutes of data of each phase: 720 if it is complete, less in the first and last day of",
       "most recordings, 0 without data. They count the windows scored (also those filled in because the fly was not tracked).",
       "As in the plot, a bin with part of its windows missing counts as a whole bin in the minutes asleep, so in a phase with few data they",
       "can be more than its minutes of data. The minutes asleep assume the mean as Summary function of Sleep binning."
@@ -144,7 +144,7 @@ DOWNLOAD_DETAILS <- list(
     description = paste(
       "One value per fly, as in the bar plot below the Sleep analysis plot: the variable and the period chosen there",
       "(e.g. minutes of sleep over the whole period shown, per day, or in the light or dark phase).",
-      "The column is named after them, e.g. sleep_min or sleep_per_day_min."
+      "The column is named after them, e.g. sleep_minutes or sleep_per_day_minutes."
     ),
     row = "One row per fly",
     from = "Sleep analysis tab"
@@ -357,12 +357,45 @@ downloadCardsUI <- function(id) {
   )
 }
 
+#' Names in the downloads of the columns in minutes: "min" would be read as minimum (until 3.11.0 they were the names
+#' used in the app, e.g. sleep_min, which the app still uses inside, as do saved sessions)
+#' @noRd
+MINUTES_COLUMNS <- c(sleep_min = "sleep_minutes", sleep_min_L = "sleep_minutes_L", sleep_min_D = "sleep_minutes_D",
+                     data_min_L = "data_minutes_L", data_min_D = "data_minutes_D")
+
+#' Columns of the downloads renamed in 3.11.0 ("min" was minutes): old name, new name and the files that have it.
+#' Shown in the Help tab; the same table is in NEWS.md
+#' @noRd
+RENAMED_COLUMNS <- data.frame(
+  old = c("sleep_min", "sleep_min_L", "sleep_min_D", "data_min_L", "data_min_D", "sleep_per_day_min",
+          "sleep_in_the_light_phase_per_day_min", "sleep_in_the_dark_phase_per_day_min", "sleep_latency_min",
+          "latency_to_the_longest_sleep_bout_min"),
+  new = c("sleep_minutes", "sleep_minutes_L", "sleep_minutes_D", "data_minutes_L", "data_minutes_D", "sleep_per_day_minutes",
+          "sleep_in_the_light_phase_per_day_minutes", "sleep_in_the_dark_phase_per_day_minutes", "sleep_latency_minutes",
+          "latency_to_the_longest_sleep_bout_minutes"),
+  files = c(
+    paste("Sleep (binned); Sleep (binned, average of flies) when it is on the Y axis; Sleep summary;",
+          "Sleep summary, as plotted (Sleep, whole period shown)"),
+    rep("Sleep summary", 4),
+    "Sleep summary, as plotted (Sleep, average per day)",
+    "Sleep summary, as plotted (Sleep, light phase)",
+    "Sleep summary, as plotted (Sleep, dark phase)",
+    "Sleep latency (first sleep bout)",
+    "Sleep latency (longest sleep bout)"
+  ),
+  stringsAsFactors = FALSE
+)
+
+#' Name of a column in the downloads (see MINUTES_COLUMNS)
+#' @noRd
+minutes_name <- function(x) ifelse(x %in% names(MINUTES_COLUMNS), MINUTES_COLUMNS[x], x)
+
 #' Descriptive column name of a binned variable, e.g. fraction_of_time_asleep
 #' @param var variable
 #' @param fun summary function used to bin it (mean, median...)
 #' @noRd
 binned_column_name <- function(var, fun = "mean") {
-  if (var %in% UNSUMMARISED_VARS) return(var)
+  if (var %in% UNSUMMARISED_VARS) return(unname(minutes_name(var)))
   if (identical(fun, "mean")) {
     nice <- c(asleep = "fraction_of_time_asleep", moving = "fraction_of_time_moving",
               is_interpolated = "fraction_of_windows_interpolated",
@@ -384,9 +417,12 @@ SLEEP_BINNED_VARS <- c(
 #' @noRd
 UNSUMMARISED_VARS <- c("p_wake", "p_doze", "n_inactive", "n_active", "sleep_min", "sd_on", "pareto")
 
-#' Turn a label such as "Sleep per day (min)" into a column name such as sleep_per_day_min
+#' Turn a label such as "Sleep per day (min)" into a column name such as sleep_per_day_minutes
+#'
+#' "(min)" in the labels means minutes: it is written out, so that the name is not read as a minimum
 #' @noRd
 column_name <- function(label) {
+  label <- gsub("(min)", "(minutes)", label, fixed = TRUE)
   gsub("^_+|_+$", "", gsub("[^a-z0-9]+", "_", tolower(label)))
 }
 
@@ -479,7 +515,10 @@ export_table <- function(name, data, y = NULL, fun = "mean", groups = character(
     `bouts-one-per-row` = keep(c("id", "t", "duration"), c("id", "t", "bout_duration_s")),
     `sleep-scored` = keep(c("id", "t", "asleep")),
     `raw-data` = keep(c("id", "t", "x", "y"), c("id", "t", "x_position", "y_position")),
-    `sleep-summary` = keep(c("id", "day", "sleep_min_L", "sleep_min_D", "sleep_min", "data_min_L", "data_min_D")),
+    `sleep-summary` = {
+      cols <- c("id", "day", "sleep_min_L", "sleep_min_D", "sleep_min", "data_min_L", "data_min_D")
+      keep(cols, unname(minutes_name(cols)))
+    },
     `bouts-summary` = keep(c("id", "mean", "max", "min"), c("id", paste0(c("mean", "max", "min"), "_bout_duration_minutes"))),
     `sleep-summary-flies` = keep(c("id", "value"), c("id", column_name(attr(data, "value_label") %||% "value"))),
     `sleep-latency` = keep(c("id", "value", "nights"), c("id", column_name(attr(data, "value_label") %||% "value"), "nights")),
