@@ -658,10 +658,14 @@ loadDataUI <- function(id) {
           class = "fsl-link-buttons",
           actionButton(ns("link"), label = "Link", icon = icon("link"), class = "btn-primary"),
           actionButton(ns("link_load"), label = "Link & load", icon = icon("play"), class = "btn-primary",
-                       title = "Link the metadata, then load every fly that can be loaded")
+                       title = "Link the metadata, then load every fly that can be loaded"),
+          # enabled while linking or loading runs (see the server)
+          actionButton(ns("stop"), label = "Stop", icon = icon("stop"), class = "btn-danger", disabled = "disabled",
+                       title = "Stop the linking or loading that is running")
         ),
         helpText("Link finds the recording of every fly (and downloads it, if Remote) and lists the flies below. ",
-                 "Link & load also loads all of them in one go.")
+                 "Link & load also loads all of them in one go. Stop ends the linking or loading that is running;",
+                 "the data loaded before stays.")
       )
     ),
     column(
@@ -874,6 +878,9 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
         intersect(selected_batches(), names(b))
       })
 
+      # the linking or loading running: running$task is list(stop = function that stops it (see in_process),
+      # what = "Linking" or "Loading")
+      running <- new.env()
       start <- function() {
         if (busy()) {
           showNotification("Your data is still being linked or loaded; the new request is ignored.", type = "warning")
@@ -882,6 +889,20 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
         busy(TRUE)
         TRUE
       }
+      observeEvent(busy(), session$sendCustomMessage("fsl-disable", list(id = session$ns("stop"), disabled = !busy())))
+      observeEvent(input$stop, {
+        task <- running$task
+        running$task <- NULL
+        if (!isTRUE(busy()) || is.null(task$stop) || !task$stop()) {
+          showNotification("Nothing to stop: no linking or loading is running.", type = "message")
+          return()
+        }
+        busy(FALSE)
+        rescore(FALSE)
+        # the dataset of the app is only replaced once a load is complete: that of before stays
+        showNotification(sprintf("%s stopped. The data loaded before, if any, is still the one in use.", task$what),
+                         type = "warning", duration = 10, id = "fsl_stopped")
+      })
 
       #' @param keep_selection keep the flies that were not selected unselected (reload)
       #' @param then_load load the selected flies once linked
@@ -903,13 +924,13 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
         unselected <- if (keep_selection) setdiff(usable_ids(linked()), selected()) else character(0)
         name <- src$name
         problems(NULL)
-        in_background(
+        running$task <- list(what = "Linking", stop = in_background(
           "link_dataset",
           list(
             metadata_paths = src$paths, source = input$source, remote_dir = input$remote_dir,
             result_dir = input$result_dir, result_dir_dam = input$result_dir_dam, batches = to_link
           ),
-          context = "linking the metadata", progress = TRUE,
+          context = "linking the metadata", progress = TRUE, cancellable = TRUE,
           on_failed = function() busy(FALSE),
           on_done = function(res) {
             busy(FALSE)
@@ -946,7 +967,7 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
             )
             if (then_load) run_load()
           }
-        )
+        ))
       })
 
       run_load <- function() isolate({
@@ -967,10 +988,10 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
         }
         if (!start()) return()
         rescore(FALSE)
-        in_background(
+        running$task <- list(what = "Loading", stop = in_background(
           "load_linked",
           list(linked = l$linked[as.character(id) %in% ids], monitor = l$monitor, params = params(), sd_nights = sd_nights),
-          context = "loading the data", progress = TRUE,
+          context = "loading the data", progress = TRUE, cancellable = TRUE,
           on_failed = function() {
             busy(FALSE)
             rescore_if_needed()
@@ -995,7 +1016,7 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
             set_dataset(output_rv, res$data, l$name, l$query)
             rescore_if_needed()
           }
-        )
+        ))
       })
 
       rescore_if_needed <- function() isolate({

@@ -97,10 +97,13 @@ report_progress <- function(file, message, detail = NULL, value = NULL) {
 #' @param on_failed function called (without arguments) if the task fails
 #' @param progress if TRUE, show a progress bar, updated by the task: it gets a progress_file argument
 #' to pass to report_progress
+#' @param cancellable run the task in its own R process (callr), which can be stopped: see stop_task. The workers of
+#' future are shared by all users and cannot be stopped without breaking them for the next tasks.
 #' @return NULL, invisibly. The promise is not returned on purpose: an observer returning a promise
 #' makes Shiny hold every message to the user (progress included) until it is resolved.
+#' With cancellable (and in the background), a function that stops the task: it returns TRUE if the task was running.
 #' @noRd
-in_background <- function(fun_name, args, on_done, context, progress = FALSE, on_failed = function() NULL) {
+in_background <- function(fun_name, args, on_done, context, progress = FALSE, on_failed = function() NULL, cancellable = FALSE) {
   label <- paste0(toupper(substr(context, 1, 1)), substring(context, 2), "...")
   fail <- function(e) {
     on_failed()
@@ -117,7 +120,7 @@ in_background <- function(fun_name, args, on_done, context, progress = FALSE, on
     # follow the progress reported by the task
     poll <- shiny::observe({
       shiny::invalidateLater(500)
-      state <- tryCatch(readRDS(progress_file), error = function(e) NULL)
+      state <- tryCatch(suppressWarnings(readRDS(progress_file)), error = function(e) NULL)
       # an empty detail must be sent explicitly, otherwise the previous one stays
       if (!is.null(state)) bar$set(message = state$message, detail = state$detail %||% "", value = state$value)
     })
@@ -138,6 +141,8 @@ in_background <- function(fun_name, args, on_done, context, progress = FALSE, on
     return(invisible(NULL))
   }
 
+  if (cancellable) return(invisible(in_process(fun_name, args, on_done, fail, done)))
+
   task <- future::future(
     do.call(get(fun_name, envir = asNamespace("fslretho")), args),
     globals = list(fun_name = fun_name, args = args), packages = "fslretho", seed = TRUE
@@ -145,4 +150,157 @@ in_background <- function(fun_name, args, on_done, context, progress = FALSE, on
   p <- promises::then(task, onFulfilled = on_done, onRejected = fail)
   promises::finally(p, done)
   invisible(NULL)
+}
+
+#' A new R process for a task (see in_process), started without waiting for it
+#'
+#' supervise: the process is killed if the app stops. Its output is sent to the log of the app once the task is over.
+#' @noRd
+new_process <- function() {
+  callr::r_session$new(options = callr::r_session_options(supervise = TRUE), wait = FALSE)
+}
+
+#' The spare R process: started in advance, with fslretho loaded, so that a task does not wait for that (1-2 s)
+#' @noRd
+SPARE <- new.env()
+
+#' Load fslretho in the spare process, without blocking the app (later)
+#' @noRd
+prepare_spare <- function(s) {
+  if (!identical(SPARE$process, s) || !s$is_alive()) return(invisible())
+  state <- s$get_state()
+  if (state == "idle") return(invisible())
+  if (s$poll_process(0) == "ready") {
+    s$read()
+    # the message of the start (starting): load fslretho; the end of the loading (busy): ready
+    if (state == "starting") s$call(function() { loadNamespace("fslretho"); NULL }) else return(invisible())
+  }
+  later::later(function() prepare_spare(s), 0.3)
+}
+
+#' Take the spare process for a task, and start the next spare
+#' @noRd
+take_process <- function() {
+  s <- SPARE$process
+  SPARE$process <- new_process()
+  prepare_spare(SPARE$process)
+  if (is.null(s) || !s$is_alive()) s <- new_process()
+  s
+}
+
+#' Run a function of fslretho in its own R process, which can be stopped (see in_background)
+#'
+#' The process is followed by polling it every 100 ms; it is stopped (with its own child processes, e.g. those that load
+#' the flies in parallel) when the function returned is called, or when the user's session ends. A process runs one task
+#' only, and is closed after it: its memory is given back.
+#' @param fail called with the error if the function fails
+#' @param done called once the task is over, whatever the outcome (also when stopped)
+#' @return a function that stops the task: TRUE if it was running, FALSE if it was over
+#' @noRd
+in_process <- function(fun_name, args, on_done, fail, done) {
+  # the result is written uncompressed: callr would compress it, which takes seconds for a large dataset
+  result_file <- tempfile(fileext = ".rds")
+  run <- function(fun_name, args, result_file) {
+    saveRDS(do.call(get(fun_name, envir = asNamespace("fslretho")), args), result_file, compress = FALSE)
+    NULL
+  }
+  proc <- take_process()
+  started <- FALSE
+  over <- FALSE
+  finish <- function() {
+    over <<- TRUE
+    poll$destroy()
+    done()
+  }
+  end <- function(error = NULL) {
+    finish()
+    value <- if (is.null(error)) tryCatch(readRDS(result_file), error = function(e) { error <<- e; NULL })
+    unlink(result_file)
+    try(proc$close(), silent = TRUE)
+    if (is.null(error)) on_done(value) else fail(error)
+  }
+  poll <- shiny::observe({
+    shiny::invalidateLater(100)
+    if (over) return()
+    if (!proc$is_alive()) return(end(simpleError("its R process ended unexpectedly")))
+    if (!started) {
+      # the process is starting, or loading fslretho (spare): wait until it is idle
+      state <- proc$get_state()
+      if (state != "idle") {
+        if (proc$poll_process(0) != "ready") return()
+        proc$read()
+        if (proc$get_state() != "idle") return()
+      }
+      proc$call(run, list(fun_name = fun_name, args = args, result_file = result_file))
+      started <<- TRUE
+      return()
+    }
+    if (proc$poll_process(0) != "ready") return()
+    msg <- proc$read()
+    for (out in c(msg$stdout, msg$stderr)) if (length(out) && nzchar(out)) message(out)
+    # the error of the function, not that of callr
+    e <- msg$error
+    end(if (!is.null(e)) { if (inherits(e$parent, "condition")) e$parent else e })
+  })
+  stopper <- function() {
+    if (over) return(FALSE)
+    finish()
+    removed <- stop_process(proc)
+    unlink(result_file)
+    if (length(removed) > 0) message("Stopped task: removed the files it was writing: ", paste(removed, collapse = ", "))
+    TRUE
+  }
+  session <- shiny::getDefaultReactiveDomain()
+  if (!is.null(session)) session$onSessionEnded(function() if (!over) {
+    over <<- TRUE
+    stop_process(proc)
+    unlink(result_file)
+  })
+  stopper
+}
+
+#' Files a process is writing: the regular files open for writing, from /proc (Linux)
+#' @noRd
+files_written <- function(pid) {
+  fds <- list.files(sprintf("/proc/%d/fd", pid), full.names = TRUE)
+  info <- file.path(sprintf("/proc/%d/fdinfo", pid), basename(fds))
+  out <- character(0)
+  for (i in seq_along(fds)) {
+    target <- suppressWarnings(Sys.readlink(fds[i]))
+    if (is.na(target) || !startsWith(target, "/") || startsWith(target, "/dev/") || startsWith(target, "/proc/")) next
+    flags <- tryCatch(trimws(sub("^flags:", "", grep("^flags:", readLines(info[i], warn = FALSE), value = TRUE))),
+                      error = function(e) character(0))
+    # O_WRONLY (1) or O_RDWR (2): the last octal digit of the flags
+    if (length(flags) == 1 && substring(flags, nchar(flags)) %in% c("1", "2")) out <- c(out, target)
+  }
+  out
+}
+
+#' Stop a process and the processes it started, and remove the files they were writing
+#'
+#' The processes are suspended first, so that the files open at that moment are those cut short by the stop: a .db
+#' being downloaded (.part), or a file of the cache of scopr being written (it would be read later as if complete).
+#' Files closed before are complete and are kept, and so is any other file (e.g. the log of the app).
+#' @param proc a callr/processx process
+#' @param cache folder of the cache of scopr
+#' @return the files removed
+#' @noRd
+stop_process <- function(proc, cache = fslretho_conf()$scopr$folders$cache$path) {
+  if (!proc$is_alive()) return(character(0))
+  tree <- tryCatch({
+    h <- proc$as_ps_handle()
+    c(list(h), ps::ps_children(h, recursive = TRUE))
+  }, error = function(e) list())
+  for (p in tree) try(ps::ps_suspend(p), silent = TRUE)
+  open <- unique(unlist(lapply(tree, function(p) tryCatch(files_written(ps::ps_pid(p)), error = function(e) character(0)))))
+  # the children killed (e.g. those loading flies in parallel) stay as zombies until the container's init process collects
+  # them: they use no memory or CPU
+  for (p in rev(tree)) try(ps::ps_kill(p), silent = TRUE)
+  try(proc$kill(), silent = TRUE)
+  cut_short <- endsWith(open, ".part")
+  if (length(cache) == 1 && nzchar(cache) && dir.exists(cache)) {
+    cut_short <- cut_short | startsWith(open, paste0(normalizePath(cache), "/"))
+  }
+  open <- open[cut_short & file.exists(open)]
+  open[file.remove(open)]
 }

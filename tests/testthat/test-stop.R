@@ -1,0 +1,247 @@
+context("stop linking or loading")
+
+# Linking and loading run in their own R process (callr) here, as in the app: the tests of the other files run them in
+# the session's process (options(fslretho.async = FALSE), see setup-async.R)
+with_processes <- function(code) {
+  old <- options(fslretho.async = TRUE)
+  on.exit(options(old))
+  force(code)
+}
+
+# Let the session follow its background tasks until cond() is TRUE
+wait_for <- function(session, cond, timeout = 120) {
+  t0 <- Sys.time()
+  while (!isTRUE(cond())) {
+    if (difftime(Sys.time(), t0, units = "secs") > timeout) stop("timed out")
+    Sys.sleep(0.2)
+    session$elapse(300)
+  }
+}
+
+# A server of ethoscope results (python3): remote/index.txt lists the .db files. stall = "index": the index never comes;
+# "db": a .db file starts but never ends; "": everything is served (with the size asked by HEAD)
+slow_server <- function(remote, stall) {
+  script <- tempfile(fileext = ".py")
+  writeLines(c(
+    "import http.server, os, socketserver, sys, time",
+    "root, stall = sys.argv[1], sys.argv[2]",
+    "class H(http.server.SimpleHTTPRequestHandler):",
+    "    def translate_path(self, path):",
+    "        return os.path.join(root, path.lstrip('/'))",
+    "    def log_message(self, *args):",
+    "        pass",
+    "    def do_GET(self):",
+    "        if (stall == 'index' and self.path.endswith('index.txt')) or (stall == 'db' and self.path.endswith('.db')):",
+    "            self.send_response(200)",
+    "            self.send_header('Content-Length', str(os.path.getsize(self.translate_path(self.path))))",
+    "            self.end_headers()",
+    "            self.wfile.write(b'SQLite format 3')",
+    "            self.wfile.flush()",
+    "            time.sleep(600)",
+    "            return",
+    "        return super().do_GET()",
+    "socketserver.TCPServer.allow_reuse_address = True",
+    "with socketserver.ThreadingTCPServer(('127.0.0.1', 0), H) as s:",
+    "    print(s.server_address[1], flush=True)",
+    "    s.serve_forever()"
+  ), script)
+  p <- processx::process$new("python3", c(script, remote, stall), stdout = "|")
+  p$poll_io(10000)
+  list(process = p, url = sprintf("http://127.0.0.1:%s", trimws(p$read_output_lines()[1])))
+}
+
+remote_results <- function() {
+  remote <- tempfile("remote")
+  write_recording(remote, "001aaa", "E_001", "2024-01-01_10-00-00", 30)
+  writeLines(sub(paste0("^", remote, "/"), "", list.files(remote, pattern = "\\.db$", recursive = TRUE, full.names = TRUE)),
+             file.path(remote, "index.txt"))
+  remote
+}
+
+# Recordings that take a while to load: 4 machines of 2 flies, 10 days each
+slow_results <- function() {
+  results <- tempfile("results")
+  for (i in 1:4) write_recording(results, sprintf("%03dbbb", i), sprintf("E_%03d", i), "2024-01-01_10-00-00", 120)
+  # and a short one, quickly loaded
+  write_recording(results, "005bbb", "E_005", "2024-01-01_10-00-00", 30)
+  results
+}
+
+metadata_file <- function(machines, date = "2024-01-01") {
+  path <- tempfile(fileext = ".csv")
+  writeLines(c("machine_name,date,region_id,reference_hour", sprintf("%s,%s,%d,7", rep(machines, each = 2), date, 1:2)), path)
+  list(name = basename(path), datapath = path)
+}
+
+load_params <- reactive(list(velocity_correction_coef = 0.0048, min_time_immobile = 300, time_window_length = 10, curate = FALSE, FUN = NULL))
+
+# R processes of this R session still alive (running a task), other than the spare one (see take_process)
+r_children <- function() {
+  spare <- if (!is.null(SPARE$process)) SPARE$process$get_pid() else -1
+  kids <- ps::ps_children(ps::ps_handle(), recursive = TRUE)
+  kids <- Filter(function(p) tryCatch(ps::ps_status(p) != "zombie" && grepl("^R", ps::ps_name(p)) && ps::ps_pid(p) != spare,
+                                      error = function(e) FALSE), kids)
+  length(kids)
+}
+
+test_that("Stop is enabled only while linking or loading runs; with nothing running it says so", {
+  html <- as.character(loadDataUI("load"))
+  expect_match(html, '<button[^>]*disabled="disabled"[^>]*id="load-stop"', perl = TRUE)
+  testServer(loadDataServer, args = list(reload = reactive(0), params = load_params, parent_session = NULL), {
+    expect_silent(session$setInputs(stop = 1))
+    expect_false(busy())
+  })
+})
+
+test_that("stop while loading: the process ends, the data of before stays, and the flies can be loaded again", {
+  results <- slow_results()
+  with_processes(with_conf(list(scopr = list(folders = list(results = list(path = results)))), {
+    testServer(loadDataServer, args = list(reload = reactive(0), params = load_params, parent_session = NULL), {
+      session$setInputs(metadata = metadata_file("E_005"), result_dir = results, source = "local")
+      # a first dataset, loaded to the end
+      session$setInputs(link_load = 1)
+      wait_for(session, function() !is.null(output_rv$data))
+      before <- output_rv$data
+      expect_equal(nrow(behavr::meta(before)), 2)
+      expect_false(busy())
+
+      session$setInputs(metadata = metadata_file(sprintf("E_%03d", 1:4)))
+      session$setInputs(link_load = 2)
+      wait_for(session, function() identical(running$task$what, "Loading"))
+      expect_true(busy())
+      expect_gt(r_children(), 0)
+      t0 <- Sys.time()
+      session$setInputs(stop = 1)
+      expect_false(busy())
+      # the process is gone at once, and no result comes later
+      Sys.sleep(1)
+      expect_equal(r_children(), 0)
+      for (i in 1:10) { Sys.sleep(0.3); session$elapse(300) }
+      expect_lt(as.numeric(difftime(Sys.time(), t0, units = "secs")), 10)
+      expect_identical(output_rv$data, before)
+
+      # loading again works
+      session$setInputs(load = 1)
+      wait_for(session, function() !identical(output_rv$data, before))
+      expect_equal(nrow(behavr::meta(output_rv$data)), 8)
+      expect_false(busy())
+      expect_equal(r_children(), 0)
+    })
+  }))
+})
+
+test_that("stop while linking (the index of a remote database never comes), then link again", {
+  skip_if(Sys.which("python3") == "", "python3 is needed for the test server")
+  remote <- remote_results()
+  server <- slow_server(remote, "index")
+  on.exit(server$process$kill())
+  good <- slow_server(remote, "")
+  on.exit(good$process$kill(), add = TRUE)
+  local <- tempfile("local")
+  dir.create(local)
+  with_processes(with_conf(list(remote_results = list(index_file = "index.txt")), {
+    testServer(loadDataServer, args = list(reload = reactive(0), params = load_params, parent_session = NULL), {
+      session$setInputs(metadata = metadata_file("E_001"), result_dir = local, source = "remote", remote_dir = server$url)
+      session$setInputs(link = 1)
+      wait_for(session, function() identical(running$task$what, "Linking") && r_children() > 0)
+      Sys.sleep(2)
+      expect_true(busy())
+      session$setInputs(stop = 1)
+      expect_false(busy())
+      Sys.sleep(1)
+      expect_equal(r_children(), 0)
+      expect_null(linked())
+
+      session$setInputs(remote_dir = good$url)
+      session$setInputs(link_load = 1)
+      wait_for(session, function() !is.null(output_rv$data))
+      expect_equal(nrow(behavr::meta(output_rv$data)), 2)
+    })
+  }))
+})
+
+test_that("stop during a remote download: the .db cut short is removed, and is downloaded again by the next link", {
+  skip_if(Sys.which("python3") == "", "python3 is needed for the test server")
+  remote <- remote_results()
+  server <- slow_server(remote, "db")
+  on.exit(server$process$kill())
+  good <- slow_server(remote, "")
+  on.exit(good$process$kill(), add = TRUE)
+  local <- tempfile("local")
+  dir.create(local)
+  parts <- function() list.files(local, pattern = "\\.part$", recursive = TRUE)
+  dbs <- function() list.files(local, pattern = "\\.db$", recursive = TRUE)
+  with_processes(with_conf(list(remote_results = list(index_file = "index.txt")), {
+    testServer(loadDataServer, args = list(reload = reactive(0), params = load_params, parent_session = NULL), {
+      session$setInputs(metadata = metadata_file("E_001"), result_dir = local, source = "remote", remote_dir = server$url)
+      session$setInputs(link = 1)
+      # the download has started
+      wait_for(session, function() length(parts()) == 1)
+      session$setInputs(stop = 1)
+      Sys.sleep(1)
+      expect_equal(parts(), character(0))
+      expect_equal(dbs(), character(0))
+      expect_equal(r_children(), 0)
+
+      session$setInputs(remote_dir = good$url)
+      session$setInputs(link_load = 1)
+      wait_for(session, function() !is.null(output_rv$data))
+      expect_equal(length(dbs()), 1)
+      expect_equal(unname(tools::md5sum(file.path(local, dbs()))), unname(tools::md5sum(file.path(remote, dbs()))))
+      expect_equal(nrow(behavr::meta(output_rv$data)), 2)
+    })
+  }))
+})
+
+test_that("a stop removes the files cut short (cache of scopr, downloads) and nothing else", {
+  cache <- tempfile("cache")
+  dir.create(cache)
+  other <- tempfile("other")
+  dir.create(other)
+  complete <- file.path(cache, "complete")
+  ready <- tempfile()
+  proc <- callr::r_bg(function(cache, other, complete, ready) {
+    saveRDS(1:10, complete)
+    # in a child process, as the parallel loading of scopr
+    parallel::mcparallel({
+      con <- file(file.path(cache, "partial"), "wb")
+      writeBin(raw(100), con)
+      Sys.sleep(600)
+    })
+    part <- file(file.path(other, "x.db.part"), "wb")
+    log <- file(file.path(other, "app.log"), "a")
+    writeLines("x", log)
+    Sys.sleep(2)
+    file.create(ready)
+    Sys.sleep(600)
+  }, list(cache = cache, other = other, complete = complete, ready = ready))
+  while (!file.exists(ready)) Sys.sleep(0.2)
+  removed <- stop_process(proc, cache = cache)
+  expect_setequal(basename(removed), c("partial", "x.db.part"))
+  expect_true(file.exists(complete))
+  expect_true(file.exists(file.path(other, "app.log")))
+  expect_false(proc$is_alive())
+  Sys.sleep(0.5)
+  expect_equal(r_children(), 0)
+})
+
+test_that("two users: the one who stops does not stop the other", {
+  results <- slow_results()
+  with_processes(with_conf(list(scopr = list(folders = list(results = list(path = results)))), {
+    two <- function(id) moduleServer(id, function(input, output, session) {
+      list(a = loadDataServer("a", reload = reactive(0), params = load_params, parent_session = NULL),
+           b = loadDataServer("b", reload = reactive(0), params = load_params, parent_session = NULL))
+    })
+    testServer(two, {
+      session$setInputs(`a-metadata` = metadata_file(sprintf("E_%03d", 1:4)), `a-result_dir` = results, `a-source` = "local",
+                        `b-metadata` = metadata_file(sprintf("E_%03d", 1:4)), `b-result_dir` = results, `b-source` = "local")
+      session$setInputs(`a-link_load` = 1, `b-link_load` = 1)
+      wait_for(session, function() r_children() >= 2)
+      session$setInputs(`a-stop` = 1)
+      wait_for(session, function() !is.null(session$getReturned()$b$dataset$data))
+      expect_null(session$getReturned()$a$dataset$data)
+      expect_equal(nrow(behavr::meta(session$getReturned()$b$dataset$data)), 8)
+      expect_equal(r_children(), 0)
+    })
+  }))
+})

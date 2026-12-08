@@ -1,6 +1,6 @@
 Package: fslretho
 Title: fslretho: a Shiny GUI to the Rethomics suite
-Version: 3.11.0
+Version: 3.12.0
 Authors@R: 
     person(given = "Antonio",
            family = "Ortega",
@@ -31,10 +31,13 @@ Imports:
     stats,
     tools,
     utils,
+    callr,
     future,
     ggforce,
     ggprism,
+    later,
     promises,
+    ps,
     behavr (>= 0.3.3),
     damr (>= 0.3.4),
     esquisse (>= 1.0.1.9300),

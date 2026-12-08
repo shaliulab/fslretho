@@ -93,3 +93,7 @@ Shiny.addCustomMessageHandler('fsl-clear-file-input', function (id) {
   input.closest('.input-group').find('input[type=text]').val('');
   $('#' + id + '_progress').css('visibility', 'hidden').find('.progress-bar').css('width', '0%');
 });
+// Enable or disable a button, e.g. Stop while nothing is being linked or loaded
+Shiny.addCustomMessageHandler('fsl-disable', function (m) {
+  $('#' + m.id).prop('disabled', m.disabled);
+});

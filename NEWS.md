@@ -1,3 +1,8 @@
+fslretho 3.12.0
+---------------------------------------------------------------------
+
+* Load tab: a Stop button next to Link and Link & load stops the linking or loading that is running (also Load selected flies, reload from the top bar, Link & load of my metadata library and the downloads of a remote database) within a second. It is enabled only while something runs. The data loaded before stays in use (the new dataset only replaces it once loaded completely), a notification says what was stopped, and linking or loading again works as usual. Only that user's task is stopped. To make this possible, linking and loading now run each in its own R process, which the stop ends with the processes it started; a .db file whose download was cut short, or a file of the scopr cache cut short, is deleted. Loading OR88 (61 flies) takes about 1 s longer than in 3.11.0 (13 s instead of 12 s with the cache, 23 s without it).
+
 fslretho 3.11.0
 ---------------------------------------------------------------------
 
