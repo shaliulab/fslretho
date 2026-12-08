@@ -509,3 +509,637 @@ li.fsl-account-name {
   margin-top: 8px;
   padding-top: 8px;
 }
+
+/* ---- Light / dark theme ----------------------------------------------------
+   The button of the top bar (#theme_toggle, see my_javascript.js) sets data-theme on <html>. Light is the default
+   (the styles above). Dark: the colours below, from these variables. Text has at least the WCAG AA contrast (4.5:1)
+   on its background; the blue of the app is kept, lighter for links and text. */
+.fsl-theme-toggle .fsl-theme-light-icon,
+html[data-theme="dark"] .fsl-theme-toggle .fsl-theme-dark-icon {
+  display: none;
+}
+html[data-theme="dark"] .fsl-theme-toggle .fsl-theme-light-icon {
+  display: inline;
+}
+html[data-theme="dark"] {
+  --fsl-bg: #15191e;          /* page */
+  --fsl-surface: #1f252c;     /* boxes, cards, menus */
+  --fsl-surface-2: #29313a;   /* inputs, table headers, hover */
+  --fsl-surface-3: #343e49;   /* buttons */
+  --fsl-border: #46525f;
+  --fsl-text: #e1e6eb;
+  --fsl-text-muted: #a9b4bf;
+  --fsl-link: #6fb6e2;
+  --fsl-blue: #3c8dbc;        /* the blue of the app (buttons, box headers) */
+  --fsl-red: #f08a80;
+  --fsl-orange: #f0b45a;
+  --fsl-green: #7fd09a;
+  color-scheme: dark;
+}
+html[data-theme="dark"] body,
+html[data-theme="dark"] .content-wrapper,
+html[data-theme="dark"] .right-side,
+html[data-theme="dark"] .main-footer {
+  background-color: var(--fsl-bg);
+  color: var(--fsl-text);
+}
+html[data-theme="dark"] h1, html[data-theme="dark"] h2, html[data-theme="dark"] h3,
+html[data-theme="dark"] h4, html[data-theme="dark"] h5, html[data-theme="dark"] h6,
+html[data-theme="dark"] label, html[data-theme="dark"] .control-label, html[data-theme="dark"] legend {
+  color: var(--fsl-text);
+}
+html[data-theme="dark"] a,
+html[data-theme="dark"] .btn-link {
+  color: var(--fsl-link);
+}
+html[data-theme="dark"] .help-block,
+html[data-theme="dark"] .text-muted {
+  color: var(--fsl-text-muted);
+}
+html[data-theme="dark"] hr {
+  border-top-color: var(--fsl-border);
+}
+html[data-theme="dark"] code {
+  background-color: #3a2a33;
+  color: #ffadc6;
+}
+html[data-theme="dark"] pre,
+html[data-theme="dark"] .well {
+  background-color: var(--fsl-surface-2);
+  border-color: var(--fsl-border);
+  color: var(--fsl-text);
+}
+
+/* top bar (white in the light theme) and its menus */
+html[data-theme="dark"] .main-header .navbar,
+html[data-theme="dark"] .main-header .logo,
+html[data-theme="dark"] .main-header .logo:hover {
+  background-color: var(--fsl-surface);
+  color: var(--fsl-text);
+  border-color: var(--fsl-border);
+}
+html[data-theme="dark"] .main-header .navbar .nav > li > a,
+html[data-theme="dark"] .main-header .navbar .sidebar-toggle {
+  color: var(--fsl-text);
+}
+html[data-theme="dark"] .main-header .navbar .nav > li > a:hover,
+html[data-theme="dark"] .main-header .navbar .nav > .open > a,
+html[data-theme="dark"] .main-header .navbar .sidebar-toggle:hover {
+  background-color: var(--fsl-surface-2);
+  color: #fff;
+}
+html[data-theme="dark"] .main-header .navbar .nav > li,
+html[data-theme="dark"] .main-header .navbar .navbar-custom-menu,
+html[data-theme="dark"] .main-header .navbar-custom-menu .navbar-nav > li > a,
+html[data-theme="dark"] .main-header .logo,
+html[data-theme="dark"] .main-header .navbar .sidebar-toggle {
+  border-color: var(--fsl-border) !important;
+}
+html[data-theme="dark"] .dropdown-menu,
+html[data-theme="dark"] .navbar .dropdown-menu .menu,
+html[data-theme="dark"] .navbar .dropdown-menu .menu > div,
+html[data-theme="dark"] .fsl-dropdown {
+  background-color: var(--fsl-surface);
+  border-color: var(--fsl-border);
+  color: var(--fsl-text);
+}
+html[data-theme="dark"] .dropdown-menu > li > a {
+  color: var(--fsl-text);
+}
+html[data-theme="dark"] .dropdown-menu > li > a:hover,
+html[data-theme="dark"] .dropdown-menu > li > a:focus {
+  background-color: var(--fsl-surface-2);
+  color: #fff;
+}
+html[data-theme="dark"] .fsl-dataset-name {
+  border-color: var(--fsl-text);
+}
+html[data-theme="dark"] .fsl-version > span,
+html[data-theme="dark"] .main-header .navbar .navbar-custom-menu .navbar-nav > li.fsl-version > a,
+html[data-theme="dark"] li.fsl-account-name {
+  color: var(--fsl-text-muted);
+}
+html[data-theme="dark"] .fsl-scoring-col h4 {
+  border-bottom-color: var(--fsl-border);
+}
+
+/* sidebar: already dark; a little darker than the top bar */
+html[data-theme="dark"] .main-sidebar,
+html[data-theme="dark"] .left-side {
+  background-color: #11151a;
+}
+html[data-theme="dark"] .sidebar-menu > li.active > a,
+html[data-theme="dark"] .sidebar-menu > li:hover > a {
+  background-color: #1b2128;
+}
+
+/* boxes, tabs, modals */
+html[data-theme="dark"] .box,
+html[data-theme="dark"] .nav-tabs-custom,
+html[data-theme="dark"] .nav-tabs-custom > .tab-content,
+html[data-theme="dark"] .info-box,
+html[data-theme="dark"] .modal-content,
+html[data-theme="dark"] .panel,
+html[data-theme="dark"] .popover {
+  background-color: var(--fsl-surface);
+  color: var(--fsl-text);
+  border-color: var(--fsl-border);
+}
+html[data-theme="dark"] .box.box-solid.box-default > .box-header,
+html[data-theme="dark"] .box-header,
+html[data-theme="dark"] .box-header .box-title,
+html[data-theme="dark"] .box .btn-box-tool {
+  color: var(--fsl-text);
+}
+html[data-theme="dark"] .box.box-solid.box-default,
+html[data-theme="dark"] .box.box-solid.box-default > .box-header {
+  background-color: var(--fsl-surface-2);
+  border-color: var(--fsl-border);
+}
+html[data-theme="dark"] .box-header.with-border,
+html[data-theme="dark"] .box-footer,
+html[data-theme="dark"] .modal-header,
+html[data-theme="dark"] .modal-footer {
+  background-color: transparent;
+  border-color: var(--fsl-border);
+}
+html[data-theme="dark"] .box.box-solid.box-primary > .box-header {
+  background-color: #2f6f95;
+}
+html[data-theme="dark"] .close {
+  color: var(--fsl-text);
+  opacity: 0.8;
+  text-shadow: none;
+}
+html[data-theme="dark"] .nav-tabs {
+  border-bottom-color: var(--fsl-border);
+}
+html[data-theme="dark"] .nav-tabs > li > a,
+html[data-theme="dark"] .nav-tabs-custom > .nav-tabs > li > a {
+  color: var(--fsl-text-muted);
+}
+html[data-theme="dark"] .nav-tabs > li.active > a,
+html[data-theme="dark"] .nav-tabs > li.active > a:hover,
+html[data-theme="dark"] .nav-tabs > li.active > a:focus,
+html[data-theme="dark"] .nav-tabs-custom > .nav-tabs > li.active > a {
+  background-color: var(--fsl-surface);
+  color: var(--fsl-text);
+  border-color: var(--fsl-border);
+  border-bottom-color: transparent;
+}
+html[data-theme="dark"] .nav-tabs > li > a:hover {
+  background-color: var(--fsl-surface-2);
+  border-color: var(--fsl-border);
+}
+html[data-theme="dark"] .modal-backdrop.in {
+  opacity: 0.7;
+}
+
+/* buttons */
+html[data-theme="dark"] .btn-default {
+  background-color: var(--fsl-surface-3);
+  border-color: var(--fsl-border);
+  color: var(--fsl-text);
+}
+html[data-theme="dark"] .btn-default:hover,
+html[data-theme="dark"] .btn-default:focus,
+html[data-theme="dark"] .btn-default.active,
+html[data-theme="dark"] .btn-default:active,
+html[data-theme="dark"] .open > .dropdown-toggle.btn-default {
+  background-color: #415060;
+  border-color: #5a6876;
+  color: #fff;
+}
+html[data-theme="dark"] .btn-default.disabled,
+html[data-theme="dark"] .btn-default[disabled] {
+  background-color: var(--fsl-surface-2);
+  color: var(--fsl-text-muted);
+}
+
+/* inputs: text, numbers, select, selectize, checkboxes, file */
+html[data-theme="dark"] .form-control,
+html[data-theme="dark"] .selectize-input,
+html[data-theme="dark"] .selectize-input.full,
+html[data-theme="dark"] .selectize-control.single .selectize-input,
+html[data-theme="dark"] .selectize-control.single .selectize-input.input-active,
+html[data-theme="dark"] .input-group-addon,
+html[data-theme="dark"] .input-group-text {
+  background-color: var(--fsl-surface-2) !important;
+  background-image: none !important;
+  border-color: var(--fsl-border) !important;
+  color: var(--fsl-text) !important;
+  box-shadow: none;
+}
+html[data-theme="dark"] .form-control[disabled],
+html[data-theme="dark"] .form-control[readonly] {
+  background-color: #232a31 !important;
+  color: var(--fsl-text-muted) !important;
+}
+html[data-theme="dark"] .form-control::placeholder,
+html[data-theme="dark"] .selectize-input input::placeholder {
+  color: var(--fsl-text-muted);
+}
+html[data-theme="dark"] .selectize-input input {
+  color: var(--fsl-text) !important;
+}
+html[data-theme="dark"] .selectize-dropdown,
+html[data-theme="dark"] .selectize-dropdown.form-control {
+  background-color: var(--fsl-surface) !important;
+  border-color: var(--fsl-border) !important;
+  color: var(--fsl-text) !important;
+}
+html[data-theme="dark"] .selectize-dropdown .active,
+html[data-theme="dark"] .selectize-dropdown .option:hover {
+  background-color: #2f6f95;
+  color: #fff;
+}
+html[data-theme="dark"] .selectize-dropdown .optgroup-header {
+  background-color: var(--fsl-surface);
+  color: var(--fsl-text-muted);
+}
+html[data-theme="dark"] .selectize-control.multi .selectize-input > div,
+html[data-theme="dark"] .selectize-control.multi .selectize-input > div.active {
+  background-color: var(--fsl-surface-3);
+  color: var(--fsl-text);
+  border-color: var(--fsl-border);
+}
+html[data-theme="dark"] .selectize-control.plugin-remove_button [data-value] .remove {
+  border-left-color: var(--fsl-border);
+}
+html[data-theme="dark"] .selectize-control.single .selectize-input:after {
+  border-top-color: var(--fsl-text);
+}
+html[data-theme="dark"] .bootstrap-select .dropdown-toggle,
+html[data-theme="dark"] .bootstrap-select .dropdown-menu li a {
+  color: var(--fsl-text);
+}
+html[data-theme="dark"] .bootstrap-select .dropdown-menu li.selected a,
+html[data-theme="dark"] .bootstrap-select .dropdown-menu li a:hover {
+  background-color: var(--fsl-surface-2);
+}
+html[data-theme="dark"] .bs-searchbox .form-control,
+html[data-theme="dark"] .bs-actionsbox .btn {
+  color: var(--fsl-text);
+}
+html[data-theme="dark"] .progress {
+  background-color: var(--fsl-surface-2);
+}
+
+/* date pickers */
+html[data-theme="dark"] .datepicker.dropdown-menu,
+html[data-theme="dark"] .datepicker table {
+  background-color: var(--fsl-surface);
+  color: var(--fsl-text);
+}
+html[data-theme="dark"] .datepicker.dropdown-menu:after {
+  border-bottom-color: var(--fsl-surface);
+}
+html[data-theme="dark"] .datepicker table tr td.day:hover,
+html[data-theme="dark"] .datepicker table tr td.focused,
+html[data-theme="dark"] .datepicker .datepicker-switch:hover,
+html[data-theme="dark"] .datepicker .prev:hover,
+html[data-theme="dark"] .datepicker .next:hover,
+html[data-theme="dark"] .datepicker tfoot tr th:hover,
+html[data-theme="dark"] .datepicker table tr td span:hover {
+  background: var(--fsl-surface-3);
+  color: #fff;
+}
+html[data-theme="dark"] .datepicker table tr td.old,
+html[data-theme="dark"] .datepicker table tr td.new {
+  color: #8d99a6;
+}
+html[data-theme="dark"] .datepicker table tr td.disabled,
+html[data-theme="dark"] .datepicker table tr td.disabled:hover,
+html[data-theme="dark"] .datepicker table tr td span.disabled {
+  color: #66717d;
+  background: transparent;
+}
+html[data-theme="dark"] .datepicker table tr td.range,
+html[data-theme="dark"] .datepicker table tr td.range:hover {
+  background: #2a4256;
+  color: var(--fsl-text);
+}
+html[data-theme="dark"] .datepicker table tr td.today {
+  background: #6b5a1e;
+  color: #fff;
+}
+html[data-theme="dark"] .datepicker table tr td.active,
+html[data-theme="dark"] .datepicker table tr td.active:hover,
+html[data-theme="dark"] .datepicker table tr td.selected,
+html[data-theme="dark"] .datepicker table tr td span.active {
+  background: #2f6f95;
+  color: #fff;
+  text-shadow: none;
+}
+
+/* sliders (ion.rangeSlider) */
+html[data-theme="dark"] .irs--shiny .irs-line {
+  background: var(--fsl-surface-3);
+  border-color: var(--fsl-border);
+}
+html[data-theme="dark"] .irs--shiny .irs-min,
+html[data-theme="dark"] .irs--shiny .irs-max,
+html[data-theme="dark"] .irs--shiny .irs-grid-text {
+  background: var(--fsl-surface-2);
+  color: var(--fsl-text-muted);
+}
+html[data-theme="dark"] .irs--shiny .irs-grid-text {
+  background: transparent;
+}
+html[data-theme="dark"] .irs--shiny .irs-grid-pol {
+  background-color: var(--fsl-border);
+}
+html[data-theme="dark"] .irs--shiny .irs-handle {
+  background-color: #d7dde3;
+  border-color: #8a96a3;
+}
+html[data-theme="dark"] .irs--shiny .irs-from,
+html[data-theme="dark"] .irs--shiny .irs-to,
+html[data-theme="dark"] .irs--shiny .irs-single {
+  background-color: #2f6f95;
+}
+html[data-theme="dark"] .irs--shiny .irs-bar {
+  background: #2f6f95;
+  border-color: #2f6f95;
+}
+
+/* tables (DT and plain) */
+html[data-theme="dark"] .table > thead > tr > th,
+html[data-theme="dark"] .table > tbody > tr > td,
+html[data-theme="dark"] .table > tbody > tr > th,
+html[data-theme="dark"] .table > tfoot > tr > td,
+html[data-theme="dark"] .table-bordered,
+html[data-theme="dark"] .table-bordered > thead > tr > th,
+html[data-theme="dark"] .table-bordered > tbody > tr > td,
+html[data-theme="dark"] .fsl-problems th,
+html[data-theme="dark"] .fsl-problems td,
+html[data-theme="dark"] .fsl-help-table td {
+  border-color: var(--fsl-border);
+}
+html[data-theme="dark"] .table-striped > tbody > tr:nth-of-type(odd) {
+  background-color: #252c34;
+}
+html[data-theme="dark"] .table-hover > tbody > tr:hover {
+  background-color: var(--fsl-surface-2);
+}
+html[data-theme="dark"] table.dataTable,
+html[data-theme="dark"] table.dataTable tbody tr,
+html[data-theme="dark"] table.dataTable.display tbody tr.even,
+html[data-theme="dark"] table.dataTable.stripe tbody tr.even {
+  background-color: var(--fsl-surface);
+  color: var(--fsl-text);
+}
+html[data-theme="dark"] table.dataTable.stripe tbody tr.odd,
+html[data-theme="dark"] table.dataTable.display tbody tr.odd {
+  background-color: #252c34;
+}
+html[data-theme="dark"] table.dataTable.display tbody tr.odd > .sorting_1,
+html[data-theme="dark"] table.dataTable.display tbody tr.even > .sorting_1,
+html[data-theme="dark"] table.dataTable.order-column tbody tr > .sorting_1 {
+  background-color: #2a323b;
+}
+html[data-theme="dark"] table.dataTable.hover tbody tr:hover,
+html[data-theme="dark"] table.dataTable.display tbody tr:hover,
+html[data-theme="dark"] table.dataTable.display tbody tr:hover > .sorting_1 {
+  background-color: var(--fsl-surface-3);
+}
+html[data-theme="dark"] table.dataTable tbody tr.selected,
+html[data-theme="dark"] table.dataTable tbody tr.selected > .sorting_1 {
+  background-color: #2f6f95 !important;
+  color: #fff;
+}
+html[data-theme="dark"] table.dataTable thead th,
+html[data-theme="dark"] table.dataTable thead td,
+html[data-theme="dark"] table.dataTable tfoot th,
+html[data-theme="dark"] table.dataTable.no-footer,
+html[data-theme="dark"] table.dataTable.row-border tbody td,
+html[data-theme="dark"] table.dataTable.display tbody td {
+  border-color: var(--fsl-border);
+}
+html[data-theme="dark"] .dataTables_wrapper .dataTables_length,
+html[data-theme="dark"] .dataTables_wrapper .dataTables_filter,
+html[data-theme="dark"] .dataTables_wrapper .dataTables_info,
+html[data-theme="dark"] .dataTables_wrapper .dataTables_processing,
+html[data-theme="dark"] .dataTables_wrapper .dataTables_paginate,
+html[data-theme="dark"] .dataTables_wrapper .dataTables_paginate .paginate_button,
+html[data-theme="dark"] .dataTables_wrapper .dataTables_paginate .paginate_button.disabled {
+  color: var(--fsl-text) !important;
+}
+html[data-theme="dark"] .dataTables_wrapper .dataTables_paginate .paginate_button.current,
+html[data-theme="dark"] .dataTables_wrapper .dataTables_paginate .paginate_button:hover {
+  background: var(--fsl-surface-3) !important;
+  border-color: var(--fsl-border) !important;
+  color: #fff !important;
+}
+html[data-theme="dark"] .pagination > li > a,
+html[data-theme="dark"] .pagination > li > span {
+  background-color: var(--fsl-surface-2);
+  border-color: var(--fsl-border);
+  color: var(--fsl-text);
+}
+html[data-theme="dark"] .pagination > .active > a {
+  background-color: #2f6f95;
+  border-color: #2f6f95;
+  color: #fff;
+}
+html[data-theme="dark"] .pagination > .disabled > a {
+  background-color: var(--fsl-surface);
+  color: var(--fsl-text-muted);
+}
+
+/* notifications (and the warnings of the snapshots and damaged files) */
+html[data-theme="dark"] .shiny-notification {
+  background-color: #2c343d;
+  border-color: var(--fsl-border);
+  color: var(--fsl-text);
+  opacity: 1;
+}
+html[data-theme="dark"] .shiny-notification-message {
+  background-color: #1d3a4d;
+  border-color: #2f6f95;
+  color: #d6ecf8;
+}
+html[data-theme="dark"] .shiny-notification-warning {
+  background-color: #4a3b14;
+  border-color: #8a6d1e;
+  color: #fbe7b5;
+}
+html[data-theme="dark"] .shiny-notification-error {
+  background-color: #4d1f1d;
+  border-color: #9b3b35;
+  color: #fbd5d1;
+}
+html[data-theme="dark"] .shiny-notification-close {
+  color: inherit;
+}
+html[data-theme="dark"] .shiny-notification code {
+  background-color: rgba(0, 0, 0, 0.3);
+  color: inherit;
+}
+html[data-theme="dark"] .fsl-damaged-files + .fsl-snapshots-part {
+  border-top-color: rgba(255, 255, 255, 0.25);
+}
+html[data-theme="dark"] .label-default {
+  background-color: var(--fsl-surface-3);
+  color: var(--fsl-text);
+}
+html[data-theme="dark"] .alert-info,
+html[data-theme="dark"] .callout.callout-info {
+  background-color: #1d3a4d !important;
+  border-color: #2f6f95;
+  color: #d6ecf8 !important;
+}
+html[data-theme="dark"] .alert-warning,
+html[data-theme="dark"] .callout.callout-warning {
+  background-color: #4a3b14 !important;
+  border-color: #8a6d1e;
+  color: #fbe7b5 !important;
+}
+html[data-theme="dark"] .alert-danger,
+html[data-theme="dark"] .callout.callout-danger {
+  background-color: #4d1f1d !important;
+  border-color: #9b3b35;
+  color: #fbd5d1 !important;
+}
+
+/* coloured text of the app */
+html[data-theme="dark"] .fsl-error-text,
+html[data-theme="dark"] .fsl-flies tr.fsl-fly-error td.fsl-error-text,
+html[data-theme="dark"] .fsl-problems tr.fsl-error td:first-child,
+html[data-theme="dark"] .fsl-unavailable,
+html[data-theme="dark"] .text-danger {
+  color: var(--fsl-red);
+}
+html[data-theme="dark"] .fsl-warning-text,
+html[data-theme="dark"] .fsl-problems tr.fsl-warning td:first-child,
+html[data-theme="dark"] .text-warning {
+  color: var(--fsl-orange);
+}
+html[data-theme="dark"] .text-success {
+  color: var(--fsl-green);
+}
+html[data-theme="dark"] .fsl-flies tr.fsl-fly-error td {
+  color: #8d99a6;
+}
+
+/* download cards and their previews */
+html[data-theme="dark"] .fsl-download-card {
+  background: var(--fsl-surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+html[data-theme="dark"] .fsl-download-card-summary,
+html[data-theme="dark"] .fsl-download-card-from,
+html[data-theme="dark"] .fsl-thumb-files .fa-database {
+  color: var(--fsl-text-muted);
+}
+html[data-theme="dark"] .fsl-download-card summary {
+  color: var(--fsl-link);
+}
+html[data-theme="dark"] .fsl-download-card-foot {
+  border-top-color: var(--fsl-border);
+}
+html[data-theme="dark"] .fsl-thumb {
+  border-color: var(--fsl-border);
+}
+html[data-theme="dark"] .fsl-thumb th {
+  background: var(--fsl-surface-2);
+  border-bottom-color: var(--fsl-border);
+}
+html[data-theme="dark"] .fsl-thumb th,
+html[data-theme="dark"] .fsl-thumb td {
+  border-bottom-color: #2e3640;
+}
+html[data-theme="dark"] .fsl-thumb::-webkit-scrollbar-thumb {
+  background: #5a6876;
+}
+html[data-theme="dark"] .fsl-thumb-empty {
+  color: var(--fsl-text-muted);
+}
+
+/* plots: on screen, the images are inverted (white background to dark, black text and lines to light) and turned
+   back to their hues. Only what is shown: the downloaded images and files are made by R, light as always. */
+html[data-theme="dark"] .shiny-plot-output img {
+  filter: invert(0.9) hue-rotate(180deg);
+}
+html[data-theme="dark"] .shiny-plot-output::after {
+  background: rgba(31, 37, 44, 0.9);
+  color: var(--fsl-text);
+}
+html[data-theme="dark"] .fsl-tooltip,
+html[data-theme="dark"] .fsl-snapshot-tip {
+  background: var(--fsl-surface);
+  border-color: var(--fsl-border);
+  color: var(--fsl-text);
+}
+/* figures of the Help tab: on a light card, as they are drawn on white */
+html[data-theme="dark"] .fsl-help-figure {
+  background: #fff;
+  border-color: var(--fsl-border);
+}
+
+/* esquisse (plot builder): variables, drop zones, controls and their panels (filters) */
+/* (dragulaInput gives the zones a white background in their style attribute: !important is needed) */
+html[data-theme="dark"] .container-drag-source,
+html[data-theme="dark"] .box-dad,
+html[data-theme="dark"] .xyvar,
+html[data-theme="dark"] .dragula-target,
+html[data-theme="dark"] .drop-input-main,
+html[data-theme="dark"] .esquisse-geom-aes {
+  background-color: var(--fsl-surface) !important;
+  border-color: var(--fsl-border) !important;
+  color: var(--fsl-text);
+}
+html[data-theme="dark"] .label-dragula,
+html[data-theme="dark"] .container-drag-source .label-dragula + span,
+html[data-theme="dark"] .dragula-target .label-dragula {
+  color: #7d8a97 !important;
+}
+html[data-theme="dark"] .btn-esquisse-controls,
+html[data-theme="dark"] .btn-group-esquisse .btn {
+  background-color: var(--fsl-surface-2);
+  border-color: var(--fsl-border);
+  color: var(--fsl-text);
+}
+html[data-theme="dark"] .sw-dropdown-content,
+html[data-theme="dark"] .sw-dropdown-in,
+html[data-theme="dark"] .esquisse-controls-panel,
+html[data-theme="dark"] .drop-input-container .dropdown-menu {
+  background-color: var(--fsl-surface) !important;
+  border-color: var(--fsl-border) !important;
+  color: var(--fsl-text);
+}
+html[data-theme="dark"] .drop-input-button {
+  color: var(--fsl-text);
+}
+html[data-theme="dark"] .drop-input-button:hover {
+  background-color: var(--fsl-surface-2);
+}
+html[data-theme="dark"] .box.box-solid.box-primary > .box-header,
+html[data-theme="dark"] .box.box-solid.box-primary > .box-header .box-title,
+html[data-theme="dark"] .box.box-solid.box-primary > .box-header .btn-box-tool {
+  color: #fff;
+}
+html[data-theme="dark"] .label-success {
+  background-color: #1e7e4a !important;
+}
+html[data-theme="dark"] .main-header .navbar .nav > li > a:focus,
+html[data-theme="dark"] .main-header .navbar .nav > li.open > a:focus {
+  background-color: var(--fsl-surface-2);
+  color: var(--fsl-text);
+}
+html[data-theme="dark"] .nav-pills > li > a {
+  color: var(--fsl-link);
+}
+html[data-theme="dark"] .nav-pills > li.active > a,
+html[data-theme="dark"] .nav-pills > li.active > a:hover,
+html[data-theme="dark"] .nav-pills > li.active > a:focus,
+html[data-theme="dark"] .nav-pills > li > a:hover {
+  background-color: var(--fsl-surface-2);
+  color: var(--fsl-text);
+}
+/* the VIB logo has dark letters: on a light background, as in the light theme */
+html[data-theme="dark"] .fsl-logo[alt="VIB"] {
+  background-color: #fff;
+  border-radius: 3px;
+  padding: 2px 4px;
+}

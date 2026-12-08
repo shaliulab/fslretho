@@ -26,7 +26,12 @@ help_workflow <- function() {
       tags$li(tags$b("Snapshot viewer"), ": the pictures the ethoscope took during the experiment, as images or as a video."),
       tags$li(tags$b("Download datasets"), " (tab, and a menu in the top bar): export any table as .csv; ", tags$b("Reproducibility script"), ": the same analysis as an R script.")
     ),
-    tags$p("Times are in hours since ZT0 (lights on) of the day the experiment started, as given by the reference_hour of each fly.")
+    tags$p("Times are in hours since ZT0 (lights on) of the day the experiment started, as given by the reference_hour of each fly."),
+    tags$p(
+      "The moon button of the top bar (next to reload) switches to a dark theme, and the sun button back to the light one. ",
+      "Your browser remembers the choice. In the dark theme the plots are shown with a dark background (the shaded dark ",
+      "phases look lighter than the rest); the plots and files you download are the same in both themes."
+    )
   )
 }
 

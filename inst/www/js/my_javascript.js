@@ -1,3 +1,32 @@
+// Light / dark theme (button #theme_toggle of the top bar; colours in styles.css, under html[data-theme="dark"]).
+// Applied as soon as this script runs (in the head), so the page does not flash light first. Each browser
+// remembers its choice; if the browser blocks the storage, the theme still switches but is not remembered.
+(function () {
+  var KEY = 'fslretho-theme';
+  function stored() {
+    try { return window.localStorage.getItem(KEY); } catch (e) { return null; }
+  }
+  function store(theme) {
+    try { window.localStorage.setItem(KEY, theme); } catch (e) { /* storage blocked: not remembered */ }
+  }
+  function apply(theme) {
+    var dark = theme === 'dark';
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    var button = document.getElementById('theme_toggle');
+    if (button) {
+      button.setAttribute('aria-pressed', dark ? 'true' : 'false');
+      button.title = dark ? 'Dark theme: switch it off (light theme)' : 'Dark theme: switch it on';
+    }
+  }
+  apply(stored() === 'dark' ? 'dark' : 'light');
+  $(function () { apply(document.documentElement.getAttribute('data-theme')); });
+  $(document).on('click', '#theme_toggle', function () {
+    var theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    apply(theme);
+    store(theme);
+  });
+})();
+
 // Keep the dropdown menus of the top bar (scoring parameters, binning, downloads)
 // inside the window: if a menu would overflow on the right, shift it to the left.
 $(document).on('shown.bs.dropdown', '.navbar .dropdown', function () {

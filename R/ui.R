@@ -46,6 +46,18 @@ header_dropdown <- function(id, title, ...) {
   shinydashboardPlus::dropdownBlock(id = id, title = title, div(class = "fsl-dropdown", ...))
 }
 
+#' Button of the top bar that switches between the light and the dark theme (see my_javascript.js and styles.css).
+#' The moon is shown in the light theme, the sun in the dark one. The choice is kept in the browser.
+#' @noRd
+theme_toggle <- function() {
+  tags$button(
+    id = "theme_toggle", type = "button", class = "btn btn-default fsl-theme-toggle",
+    title = "Dark theme: switch it on", `aria-label` = "Dark theme", `aria-pressed` = "false",
+    tags$span(class = "fsl-theme-dark-icon", icon("moon")),
+    tags$span(class = "fsl-theme-light-icon", icon("sun"))
+  )
+}
+
 get_header <- function() {
   shinydashboardPlus::dashboardHeader(
     title = header_title(), titleWidth = SIDEBAR_WIDTH,
@@ -60,6 +72,7 @@ get_header <- function() {
     tags$li(class = "dropdown fsl-header-item fsl-account-name", title = "Signed in as",
             uiOutput("account_name", inline = TRUE)),
     tags$li(class = "dropdown fsl-header-item", actionButton("reload", "", icon = icon("redo"), title = "Reload: nothing to reload yet (upload a metadata file, use my metadata library or open a session)")),
+    tags$li(class = "dropdown fsl-header-item", theme_toggle()),
     tags$li(class = "dropdown fsl-header-item", div(class = "fsl-dataset-name", textOutput("dataset_name", inline = TRUE))),
     tags$li(class = "dropdown fsl-header-item fsl-version", version_label())
   )
