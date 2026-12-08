@@ -21,6 +21,10 @@ NULL
 EMPTY_VALUE <- "(empty)"
 #' Columns offered first as filters
 #' @noRd
+#' First day of the week in the date pickers (dateInput, dateRangeInput): 1 is Monday (0 would be Sunday)
+#' @noRd
+WEEK_START <- 1
+
 SUGGESTED_FILTERS <- c("genotype", "sex", "experimenter", "user", "incubator", "light_cycle", "condition", "batch")
 #' Columns shown in the preview of the flies selected, besides the columns filtered
 #' @noRd
@@ -400,7 +404,8 @@ libraryServer <- function(id, user) {
             options = list(placeholder = "columns to filter by (e.g. genotype)")
           ),
           dateRangeInput(ns("dates"), "Recordings started between", start = shown[1] %||% range[1], end = shown[2] %||% range[2],
-                         min = min(range[1], all_dates()$default[1]), max = all_dates()$last, width = "100%"),
+                         min = min(range[1], all_dates()$default[1]), max = all_dates()$last, width = "100%",
+                         weekstart = WEEK_START),
           uiOutput(ns("values_ui"))
         )
       })

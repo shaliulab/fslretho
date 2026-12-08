@@ -254,7 +254,8 @@ help_plots <- function() {
     tags$p(
       "To look at some days or at one phase only, filter by ", tags$code("day"), " (1 for ZT 0-24, 2 for ZT 24-48, and so on) ",
       "and ", tags$code("phase"), " (L for the light phases, ZT 0-12, 24-36...; D for the dark phases, ZT 12-24, 36-48...) ",
-      "in the Data panel below the plot."
+      "in the Data panel below the plot. The day filter lists the days in the data: keep the ones to show, ",
+      "e.g. 2 and 3, or 1 and 4 (they do not need to be consecutive)."
     ),
     tags$p(tags$b("Premade"), " shows the sleep and SD interactions of every fly, without any configuration."),
     tags$h4("Snapshot viewer"),

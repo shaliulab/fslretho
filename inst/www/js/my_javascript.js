@@ -97,3 +97,19 @@ Shiny.addCustomMessageHandler('fsl-clear-file-input', function (id) {
 Shiny.addCustomMessageHandler('fsl-disable', function (m) {
   $('#' + m.id).prop('disabled', m.disabled);
 });
+
+// Plot filters (esquisse): the days are whole numbers, filtered with a list of the days present (see coerce_columns).
+// datamods lists them in the order they appear in the data: show them in increasing order (0, 1, 2, ..., 10).
+// The id of a filter ends with the column name in hexadecimal: 646179 is "day".
+$(document).on('shiny:bound', function (e) {
+  var el = e.target;
+  if (!el || !/filter-data-filter_646179$/.test(el.id) || !el.selectize) return;
+  var s = el.selectize;
+  var values = Object.keys(s.options).sort(function (a, b) { return Number(a) - Number(b); });
+  values.forEach(function (v, i) { s.options[v].$order = i; });
+  s.settings.sortField = '$order';
+  var items = s.items.slice().sort(function (a, b) { return Number(a) - Number(b); });
+  s.items = items;
+  s.refreshItems();
+  s.refreshOptions(false);
+});

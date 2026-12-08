@@ -1,8 +1,17 @@
-#' Treat identifiers as categories in the plots
+#' Columns of the plots that are categories: identifiers, and the day (whole numbers: day 1 is ZT 0-24, see
+#' add_day_phase), so that their filter is a list of the values present (e.g. days 1, 2 and 4) and not a slider
+#' @noRd
+CATEGORY_COLUMNS <- c("region_id", "datetime", "fly_count", "day")
+
+#' Treat identifiers and the day as categories in the plots
+#'
+#' The levels are the values in increasing order (numeric for numbers, e.g. day 0, 1, 2, ..., 10), and missing values
+#' stay missing.
 #' @noRd
 coerce_columns <- function(data) {
-  for (col in intersect(c("region_id", "datetime", "fly_count"), names(data))) {
-    data.table::set(data, j = col, value = as.factor(data[[col]]))
+  for (col in intersect(CATEGORY_COLUMNS, names(data))) {
+    x <- data[[col]]
+    if (!is.factor(x)) data.table::set(data, j = col, value = factor(x, levels = sort(unique(x[!is.na(x)]))))
   }
   # esquisse's filters cannot handle Inf (e.g. max_velocity when two frames share a timestamp)
   for (col in names(data)[sapply(data, is.double)]) {

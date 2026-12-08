@@ -1,3 +1,9 @@
+fslretho 3.13.0
+---------------------------------------------------------------------
+
+* Date pickers (Recordings started between, in My metadata library): weeks start on Monday instead of Sunday. The dates that can be chosen do not change (up to today in Brussels).
+* Plot filters (Data panel of the Sleep and Bout analysis tabs): the day filter is a list of the days in the data (1, 2, 3...; day 0 or negative days if there are any), in increasing order, instead of a slider with decimals (1 to 4 in steps of 0.02). Days that are not consecutive can be kept (e.g. days 1 and 4); the days 2 and 3 keep the same rows as the range 2 to 3 of the slider did. The period analysis, the summaries and the downloads use the days kept as before. As for region_id, day is now a category in the plot builder: used as colour or fill it gives one colour per day instead of a gradient, and on the X axis one position per day. Saved sessions do not keep plot filters, so they open as before.
+
 fslretho 3.12.0
 ---------------------------------------------------------------------
 
