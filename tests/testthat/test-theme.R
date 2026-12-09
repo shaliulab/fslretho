@@ -25,18 +25,43 @@ test_that("the dark theme covers every part of the app", {
   }
 })
 
-test_that("plots are dark only on screen: the plot images are inverted by the dark theme, nothing else", {
+test_that("plots are not inverted by the CSS (they are drawn dark by R), nor the snapshots", {
   dark <- css()
-  rules <- regmatches(dark, gregexpr("[^}]*filter: invert[^}]*}", dark))[[1]]
-  expect_length(rules, 1)
-  expect_match(rules, 'html\\[data-theme="dark"\\] \\.shiny-plot-output img \\{')
-  # not the snapshots (photos)
-  expect_false(grepl("snapshot", rules))
-  # the plots are made in R as before: nothing in R depends on the theme
-  src <- file.path("..", "..", "R")
-  skip_if_not(dir.exists(src), "no package sources")
-  r <- unlist(lapply(list.files(src, pattern = "[.]R$", full.names = TRUE), readLines))
-  expect_false(any(grepl("data-theme|dark_theme|input\\$theme", r)))
+  expect_false(grepl("filter: invert", dark, fixed = TRUE))
+})
+
+test_that("the browser tells the server the theme shown: when it connects and when the button is pressed", {
+  code <- js()
+  expect_match(code, "Shiny.setInputValue('fsl_theme', theme)", fixed = TRUE)
+  expect_match(code, "$(document).on('shiny:connected', function () { tell(document.documentElement.getAttribute('data-theme')); });",
+               fixed = TRUE)
+  toggle <- regmatches(code, regexpr("on\\('click', '#theme_toggle'[^}]*\\}", code))
+  expect_match(toggle, "tell(theme);", fixed = TRUE)
+})
+
+test_that("buttons with a colour (blue, red) keep it in the dark theme: only the plain ones are made dark", {
+  dark <- css()
+  rules <- regmatches(dark, gregexpr('html\\[data-theme="dark"\\][^{,]*\\.btn-default[^{,]*', dark))[[1]]
+  expect_gt(length(rules), 5)
+  # (but the white text of the coloured ones, below)
+  rules <- rules[!grepl("\\.btn-default\\.btn-", rules)]
+  for (r in rules) expect_match(r, ".btn-default:not(.btn-primary):not(.btn-danger)", fixed = TRUE, info = r)
+  # with white text (AdminLTE gives them the dark text of btn-default)
+  white <- regmatches(dark, regexpr('html\\[data-theme="dark"\\] \\.btn-default\\.btn-primary,[^}]*}', dark))
+  expect_match(white, "btn-default.btn-danger", fixed = TRUE)
+  expect_match(white, "color: #fff;", fixed = TRUE)
+  # on blue and red dark enough for the WCAG AA contrast (4.5) of white text, also when hovered or pressed
+  contrast_white <- function(col) {
+    rgb <- grDevices::col2rgb(col)[, 1] / 255
+    lin <- ifelse(rgb <= 0.03928, rgb / 12.92, ((rgb + 0.055) / 1.055)^2.4)
+    1.05 / (sum(c(0.2126, 0.7152, 0.0722) * lin) + 0.05)
+  }
+  for (cls in c("btn-primary", "btn-danger")) {
+    blocks <- regmatches(dark, gregexpr(paste0('html\\[data-theme="dark"\\] \\.', cls, '[^{]*\\{[^}]*\\}'), dark))[[1]]
+    bgs <- unlist(regmatches(blocks, gregexpr("(?<=background-color: )#[0-9a-f]{6}", blocks, perl = TRUE)))
+    expect_gte(length(bgs), 2)
+    for (bg in bgs) expect_gt(contrast_white(bg), 4.5, label = paste(cls, bg))
+  }
 })
 
 test_that("light is the default, and the choice is kept in the browser even if its storage is blocked", {

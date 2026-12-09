@@ -18,12 +18,18 @@
       button.title = dark ? 'Dark theme: switch it off (light theme)' : 'Dark theme: switch it on';
     }
   }
+  // the server draws the plots with the colours of the theme shown (input fsl_theme, see R/dark_plots.R)
+  function tell(theme) {
+    if (window.Shiny && Shiny.setInputValue) Shiny.setInputValue('fsl_theme', theme);
+  }
   apply(stored() === 'dark' ? 'dark' : 'light');
   $(function () { apply(document.documentElement.getAttribute('data-theme')); });
+  $(document).on('shiny:connected', function () { tell(document.documentElement.getAttribute('data-theme')); });
   $(document).on('click', '#theme_toggle', function () {
     var theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
     apply(theme);
     store(theme);
+    tell(theme);
   });
 })();
 

@@ -2,6 +2,8 @@ fslretho 3.13.1
 ---------------------------------------------------------------------
 
 * My metadata library: a Stop button next to "Link & load these flies", the same as the one next to Link & load in the Load tab. Both are enabled together while a linking or loading runs, wherever it was started (Load tab, library, reload, session), and either one stops it. How stopping works does not change.
+* Dark theme: plots are drawn with dark colours instead of being inverted by the browser: dark background, light text, axes and grid, and nights (D phases) shaded darker than days (L phases), as in the light theme (in 3.13.0 the inverted nights looked lighter). This applies to every plot on screen (Sleep and Bout analysis, period analysis, Premade, Raw, the summaries and latency). The shading of the phases is drawn under the data, so that the darker nights do not dim the lines. Points and lines drawn black because nothing gives them a colour are drawn light, and dark colours given to a whole plot (e.g. the dark blue line of the plot builder) lighter with the same hue; the colours of the data (one per genotype, etc.) are the same as in the light theme, as in their legend. Switching theme redraws the plots without loading the data again. In the light theme the plots are as before, and the plots and files downloaded are the same in both themes (light).
+* Dark theme: the blue and red buttons (e.g. Link & load, Stop, Run, Plot) are blue and red again, a little darker than in the light theme and with white text (WCAG AA contrast); in 3.13.0 they were grey.
 
 fslretho 3.13.0
 ---------------------------------------------------------------------

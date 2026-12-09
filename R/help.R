@@ -29,8 +29,9 @@ help_workflow <- function() {
     tags$p("Times are in hours since ZT0 (lights on) of the day the experiment started, as given by the reference_hour of each fly."),
     tags$p(
       "The moon button of the top bar (next to reload) switches to a dark theme, and the sun button back to the light one. ",
-      "Your browser remembers the choice. In the dark theme the plots are shown with a dark background (the shaded dark ",
-      "phases look lighter than the rest); the plots and files you download are the same in both themes."
+      "Your browser remembers the choice. In the dark theme the plots are drawn with dark colours: dark background, light ",
+      "text, axes and grid, nights (D phases) shaded darker than days (L phases), and the colours of the data as in the light ",
+      "theme. The plots and files you download are the same in both themes (light)."
     )
   )
 }
