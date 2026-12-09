@@ -53,32 +53,127 @@ add_fly_metadata <- function(out, meta) {
   out[order(id)]
 }
 
+#' Columns of the plot whose filters choose the times of the data (and so the days of data of each fly)
+#'
+#' The other filters (phase, values such as asleep, metadata) choose bins or flies but never shrink the days of data
+#' that the sleep per day is divided by (see summarise_flies). interval (default / SD scoring) is a span of times.
+#' @noRd
+TIME_FILTER_COLUMNS <- c("t", "t (hours)", "day", "interval")
+
+#' The filters of esquisse (code_filters) on the times of the data only (see TIME_FILTER_COLUMNS)
+#' @return list of conditions (calls)
+#' @noRd
+time_conditions <- function(code) {
+  out <- list()
+  while (is.call(code) && identical(code[[1]], as.name("%>%"))) {
+    condition <- code[[3]][[2]]
+    vars <- all.vars(condition)
+    if (length(vars) && all(vars %in% TIME_FILTER_COLUMNS)) out <- c(list(condition), out)
+    code <- code[[2]]
+  }
+  out
+}
+
+#' Does a phase filter of the plot leave out every bin of this phase (e.g. Over = D with phase L only)?
+#' @noRd
+phase_filtered_out <- function(code, phase) {
+  while (is.call(code) && identical(code[[1]], as.name("%>%"))) {
+    condition <- code[[3]][[2]]
+    if (identical(all.vars(condition), "phase")) {
+      kept <- tryCatch(eval(condition, list(phase = phase), baseenv()), error = function(e) TRUE)
+      if (!isTRUE(kept)) return(TRUE)
+    }
+    code <- code[[2]]
+  }
+  FALSE
+}
+
+#' Hours of data of each fly within the time and day filters of the plot, in total and in the light and dark phases
+#'
+#' The denominator of the sleep per day (see summarise_flies): the phase, value and metadata filters do not change it.
+#' @param full binned data before the filters of the plot (one row per fly and bin, t in seconds since ZT0)
+#' @param code filters of esquisse (code_filters)
+#' @param var variable: the bins where it is missing are not data
+#' @param bin length of the bins (seconds)
+#' @param ids flies
+#' @return data.table with id, hours, hours_L, hours_D
+#' @noRd
+span_hours <- function(full, code, var, bin, ids) {
+  f <- data.table::as.data.table(full)
+  f <- f[as.character(id) %in% ids & !is.na(get(var))]
+  cols <- intersect(c("interval", "day"), names(f))
+  f <- f[, c("id", "t", cols), with = FALSE]
+  f[, id := as.character(id)]
+  if (!"day" %in% cols) f[, day := as.integer(floor(t / 86400) + 1)]
+  f[["t (hours)"]] <- f$t / 3600
+  for (condition in time_conditions(code)) {
+    if (!all(all.vars(condition) %in% names(f))) next
+    f <- f[eval(condition, f, baseenv()) %in% TRUE]
+  }
+  f[, .(hours = .N * bin / 3600, hours_L = sum((t %% 86400) < 43200) * bin / 3600,
+        hours_D = sum((t %% 86400) >= 43200) * bin / 3600), by = id]
+}
+
 #' Value of a variable for every fly over a period (for the duration of the bouts, see summarise_bouts)
 #'
+#' For the minutes of sleep, the numerator is the sleep in the bins kept by all the filters of the plot (times, days,
+#' phases, values, metadata) and, in the selected phase; per day (or per light / dark phase), it is divided by the days
+#' (or light / dark phases) of data of the fly within the time and day filters only: its hours of data there / 24 (or /
+#' 12). Phase and value filters never shrink that denominator. A fly whose recording ends early has fewer hours. When
+#' a phase filter leaves out the phase of Over (e.g. D with only L kept), the value is missing (NA), not 0.
 #' @param data binned data (one row per fly and bin, t in seconds since ZT0), as filtered in the plot above
 #' @param meta metadata of the flies, added to the result
 #' @param var variable: for asleep, the minutes of sleep; otherwise the mean of the variable
 #' @param period one of SUMMARY_PERIODS
-#' @return data.table with the metadata, value, and hours (amount of data used for each fly)
+#' @param full the binned data before the filters of the plot, for the denominator of the sleep per day; NULL: the
+#' data of the plot (as before version 3.13.2)
+#' @param code filters of the plot (code_filters), to apply its time and day filters to full
+#' @return data.table with the metadata, value, hours (the hours of data the value is divided by, for the sleep per day;
+#' otherwise the hours of the bins used) and hours_shown (the hours of the bins used). Its attribute empty_phase is TRUE
+#' when a phase filter leaves out the phase of Over
 #' @noRd
-summarise_flies <- function(data, meta, var, period = "total") {
+summarise_flies <- function(data, meta, var, period = "total", full = NULL, code = NULL) {
   d <- data.table::as.data.table(data)
   d <- d[!is.na(get(var))]
   if (nrow(d) == 0) return(NULL)
   bin <- bin_spacing(d$t)
-  if (period %in% c("L", "D")) d <- d[((t %% 86400) < 43200) == (period == "L")]
+  ids <- unique(as.character(d$id))
+  in_phase <- function(t) ((t %% 86400) < 43200) == (period == "L")
+  per_day <- var == "asleep" && period != "total"
+  empty_phase <- period %in% c("L", "D") && phase_filtered_out(code, period)
+  if (period %in% c("L", "D")) d <- d[in_phase(t)]
 
   out <- d[, .(
-    hours = .N * bin / 3600,
+    hours_shown = .N * bin / 3600,
     value = if (var == "asleep") sum(get(var)) * bin / 60
             else mean(get(var))
-  ), by = id]
-  # minutes of sleep per day: divide by the number of (light / dark) days in the data of each fly
-  if (var == "asleep" && period != "total") {
-    out[, value := value / (hours / if (period == "per_day") 24 else 12)]
-  }
+  ), by = .(id = as.character(id))]
+  if (nrow(out) == 0) out <- data.table::data.table(id = character(0), hours_shown = numeric(0), value = numeric(0))
 
-  add_fly_metadata(out, meta)
+  if (per_day) {
+    # minutes of sleep per day: divide by the (light / dark) days of data of each fly within the time and day filters
+    span <- if (!is.null(full) && all(ids %in% as.character(full$id))) span_hours(full, code, var, bin, ids)
+    if (is.null(span)) {
+      span <- out[, .(id, hours = hours_shown)]
+    } else {
+      span <- span[, .(id, hours = switch(period, per_day = hours, L = hours_L, D = hours_D))]
+      # flies with data in the span but no bin of the phase kept (e.g. a value filter): no sleep there
+      out <- out[span[hours > 0, .(id)], on = "id"]
+      out[is.na(hours_shown), `:=`(hours_shown = 0, value = 0)]
+    }
+    out <- span[out, on = "id"]
+    out[, value := value / (hours / if (period == "per_day") 24 else 12)]
+  } else {
+    out[, hours := hours_shown]
+  }
+  if (empty_phase) {
+    # every bin of that phase is filtered out: no value, rather than 0
+    out <- data.table::data.table(id = ids, hours = NA_real_, hours_shown = 0, value = NA_real_)
+  }
+  data.table::setcolorder(out, c("id", "hours", "hours_shown", "value"))
+  out <- add_fly_metadata(out, meta)
+  data.table::setattr(out, "empty_phase", empty_phase)
+  out
 }
 
 #' Minutes of sleep of every fly in each day, in its light and its dark phase
@@ -248,9 +343,11 @@ flySummaryUI <- function(id, note = NULL) {
 #' @param plot_y reactive, the variable on the Y axis of the plot above (for the group plot)
 #' @param bouts_rv the bouts shown in the plot, one row per bout (boutsShownServer), for the variable duration
 #' @param tab name of the tab: a fly hovered is outlined in all its plots of one value per fly (see fly_hover.R)
+#' @param full_rv the binned data before the filters of the plot (the data of the plot), for the days of data that the
+#' sleep per day is divided by (see summarise_flies); NULL: the data shown
 #' @return dataset with the per-fly values
 #' @noRd
-flySummaryServer <- function(id, plot_rv, meta_rv, vars, plot_y = reactive(NULL), bouts_rv = NULL, tab = id) {
+flySummaryServer <- function(id, plot_rv, meta_rv, vars, plot_y = reactive(NULL), bouts_rv = NULL, tab = id, full_rv = NULL) {
   moduleServer(
     id,
     function(input, output, session) {
@@ -274,7 +371,8 @@ flySummaryServer <- function(id, plot_rv, meta_rv, vars, plot_y = reactive(NULL)
       fly_values <- function(var) {
         meta <- behavr::meta(meta_rv$data)
         if (uses_bouts(var)) summarise_bouts(req(bouts_rv$data), meta, input$period)
-        else summarise_flies(plot_rv$data, meta, var, input$period)
+        else summarise_flies(plot_rv$data, meta, var, input$period, full = if (!is.null(full_rv)) full_rv$data,
+                             code = plot_rv$code_filters)
       }
       summary <- reactive({
         req(plot_rv$data, meta_rv$data, input$var, input$period)
@@ -306,7 +404,12 @@ flySummaryServer <- function(id, plot_rv, meta_rv, vars, plot_y = reactive(NULL)
       # more about each fly in the tooltips: the data or the bouts behind its value
       extra_tip <- function(fly) {
         if ("n_bouts" %in% names(fly)) list(c("Sleep bouts", as.character(fly$n_bouts)))
-        else if ("hours" %in% names(fly)) list(c("Hours of data", format(round(fly$hours, 1))))
+        else if ("hours" %in% names(fly)) {
+          shown <- if ("hours_shown" %in% names(fly) && !isTRUE(all.equal(fly$hours_shown, fly$hours))) {
+            list(c("Hours in the bins shown", format(round(fly$hours_shown, 1))))
+          }
+          c(list(c("Hours of data", if (is.na(fly$hours)) "NA" else format(round(fly$hours, 1)))), shown)
+        }
       }
 
       # which data the values come from (see fly_hover.R)

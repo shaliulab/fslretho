@@ -231,12 +231,24 @@ window_flies_text <- function(data, var, period, summary, code = NULL, sd_nights
   if (period %in% c("L", "D")) d <- d[((t %% 86400) < 43200) == (period == "L")]
   name <- summary_label(var, "total")
   name <- sub(" \\(min\\)$", "", name)
+  hours <- if (!is.null(summary) && "hours" %in% names(summary)) summary$hours
+  shown <- if (!is.null(summary) && "hours_shown" %in% names(summary)) summary$hours_shown
+  phase_name <- c(L = "light", D = "dark")[period]
+  if (isTRUE(attr(summary, "empty_phase"))) {
+    return(paste0(
+      name, ": no value. Over is the ", phase_name, " phase, but the phase filter of the plot above keeps no bin of the ",
+      phase_name, " phase: the values are empty (not 0). ", filters_sd_text(code, sd_nights)
+    ))
+  }
   over <- if (var == "asleep") {
     switch(period,
            total = "Over: whole period shown, the total of each fly.",
-           per_day = "Over: average per day, the total of each fly divided by its days of data (hours of data / 24).",
-           L = "Over: light phase, the sleep in the light phases divided by the light phases of data of each fly (hours / 12).",
-           D = "Over: dark phase, the sleep in the dark phases divided by the dark phases of data of each fly (hours / 12).")
+           per_day = paste0("Over: average per day, the sleep in the bins shown divided by the days of data of each fly ",
+                            "within the time and day filters (", per_fly_hours(hours), " in that span, divided by 24); ",
+                            "phase and value filters do not change these days."),
+           paste0("Over: ", phase_name, " phase, the sleep in the ", phase_name, " phases shown divided by the ", phase_name,
+                  " phases of data of each fly within the time and day filters (", sub("of data", paste("of", phase_name, "data"), per_fly_hours(hours)),
+                  " in that span, divided by 12); phase and value filters do not change these phases."))
   } else {
     switch(period,
            total = , per_day = "Over: the mean of the bins of each fly (the same for the whole period and per day).",
@@ -246,7 +258,7 @@ window_flies_text <- function(data, var, period, summary, code = NULL, sd_nights
   n <- if (is.null(summary)) 0 else nrow(summary)
   paste0(
     name, " from ", span_text(d$t, bin), ", ", n, " fl", if (n == 1) "y" else "ies",
-    if (!is.null(summary) && "hours" %in% names(summary)) paste0(" (", per_fly_hours(summary$hours), ")"), ". ",
+    if (length(shown)) paste0(" (", sub("of data", "of data shown", per_fly_hours(shown)), ")"), ". ",
     over, " ", filters_sd_text(code, sd_nights)
   )
 }

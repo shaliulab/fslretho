@@ -1,3 +1,8 @@
+fslretho 3.13.2
+---------------------------------------------------------------------
+
+* One value per fly (Sleep analysis), sleep per day: the per-day values change when the plot has a filter on the phase or on values (e.g. asleep). The sleep in the bins shown (all filters, as before) is now divided by the days of data of each fly within the time and day filters only (its hours of data there / 24; for "Light phase, per day" and "Dark phase, per day", its light or dark phases there, hours / 12); phase and value filters no longer shrink it. Before, with only the light phase kept, "Average per day" was divided by the light hours only and was about twice the light-phase sleep per day; it is now about half of what it was. Without such filters, the values do not change. A fly whose recording ends early still uses its own hours. With Over on the dark phase and a filter keeping only the light phase (or the reverse), the values are empty instead of missing flies, and the line under the plot says why. That line now gives the hours each value is divided by. The download "Sleep summary (one row per fly, as plotted)" follows the plot; the Sleep summary by day, the whole-period totals, the variables that are averages (P(Wake)...), the bouts and the sleep latency do not change.
+
 fslretho 3.13.1
 ---------------------------------------------------------------------
 

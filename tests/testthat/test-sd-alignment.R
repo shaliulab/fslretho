@@ -244,3 +244,20 @@ test_that("DAM data is not aligned", {
   params <- list(min_time_immobile = 300)
   expect_equal(load_linked(meta, "dam", params, sd_nights = 1)$data, load_linked(meta, "dam", params)$data)
 })
+
+test_that("sleep per day after the alignment (1 night kept): divided by the days of data of each aligned fly (3.13.2)", {
+  d <- fake_data(c(two_nights(), one_night()))
+  a <- align_sd_nights(d, 1)
+  # binned data: the starts of 30 min bins
+  b <- data.table::as.data.table(a)[, .(id, t = floor(t / 1800) * 1800, asleep = as.numeric(asleep))]
+  add_day_phase(b)
+  code <- quote(data %>% filter(phase %in% "L"))
+  f <- b[phase == "L"]
+  s <- summarise_flies(f, behavr::meta(a), "asleep", "per_day", full = b, code = code)
+  s <- s[order(as.character(id))]
+  # the hours of each aligned fly, light and dark, whatever the phase filter
+  hours <- b[, .(hours = .N * 1800 / 3600), by = .(id = as.character(id))][order(id), hours]
+  expect_equal(s$hours, hours)
+  expect_equal(s$value, f[, .(m = .N * 30), by = .(id = as.character(id))][order(id), m] / (hours / 24))
+  expect_equal(sd_nights_kept(a), 1)
+})

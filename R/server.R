@@ -59,7 +59,7 @@ server <- function(input, output, session) {
   bout_y <- reactive(input[["boutPlot-esquisse-dragvars"]]$target$yvar[1])
   sleep_summary <- flySummaryServer("sleepSummary", sleep_plot, loaded_data, tab = "sleep",
                                     vars = c("asleep", "p_wake", "p_doze", "activity", "moving", "interactions", "max_velocity"),
-                                    plot_y = sleep_y)
+                                    plot_y = sleep_y, full_rv = sleep_data)
   sleep_days <- sleepByDayServer("sleepDays", sleep_plot, loaded_data)
   sleep_latency_rv <- sleepLatencyServer("sleepLatency", sleep_plot, loaded_data, tab = "sleep")
   bouts_listed <- boutsShownServer("boutsShown", bout_plot, bout_data)

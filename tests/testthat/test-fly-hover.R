@@ -47,24 +47,24 @@ test_that("the window of the values of the bar and group plots: times, days, pha
   d <- all_binned()
   s <- summarise_flies(d, meta, "asleep", "total")
   text <- window_flies_text(d, "asleep", "total", s)
-  expect_match(text, "^Sleep from ZT 0 to ZT 72 \\(days 1-3\\), light and dark phases, 3 flies \\(72 h of data per fly\\)\\. ")
+  expect_match(text, "^Sleep from ZT 0 to ZT 72 \\(days 1-3\\), light and dark phases, 3 flies \\(72 h of data shown per fly\\)\\. ")
   expect_match(text, "Over: whole period shown, the total of each fly.", fixed = TRUE)
   expect_match(text, "Filters of the plot above: none.", fixed = TRUE)
   # filtered on day 2 and genotype wt: what is shown
   f <- d[day == 2 & id %in% c("a", "c")]
   code <- filters(quote(day %in% "2"), quote(genotype %in% "wt"))
   text <- window_flies_text(f, "asleep", "per_day", summarise_flies(f, meta, "asleep", "per_day"), code)
-  expect_match(text, "^Sleep from ZT 24 to ZT 48 \\(day 2\\), light and dark phases, 2 flies \\(24 h of data per fly\\)")
-  expect_match(text, "Over: average per day, the total of each fly divided by its days of data (hours of data / 24).", fixed = TRUE)
+  expect_match(text, "^Sleep from ZT 24 to ZT 48 \\(day 2\\), light and dark phases, 2 flies \\(24 h of data shown per fly\\)")
+  expect_match(text, "Over: average per day, the sleep in the bins shown divided by the days of data of each fly within the time and day filters (24 h of data per fly in that span, divided by 24); phase and value filters do not change these days.", fixed = TRUE)
   expect_match(text, "Filters of the plot above: day 2; genotype: wt.", fixed = TRUE)
   # Over: light phase
   text <- window_flies_text(d, "asleep", "L", summarise_flies(d, meta, "asleep", "L"))
-  expect_match(text, "^Sleep from ZT 0 to ZT 60 \\(days 1-3\\), light phases only, 3 flies \\(36 h of data per fly\\)")
+  expect_match(text, "^Sleep from ZT 0 to ZT 60 \\(days 1-3\\), light phases only, 3 flies \\(36 h of data shown per fly\\)")
   # flies with different amounts of data; a filter on a value; the SD alignment
   g <- d[!(id == "c" & day == 3)]
   text <- window_flies_text(g, "asleep", "total", summarise_flies(g, meta, "asleep", "total"),
                             filters(quote(asleep >= 0.6 & asleep <= 1)), sd_nights = 2)
-  expect_match(text, "(48 to 72 h of data per fly)", fixed = TRUE)
+  expect_match(text, "(48 to 72 h of data shown per fly)", fixed = TRUE)
   expect_match(text, "asleep 0.6 to 1.", fixed = TRUE)
   expect_match(text, "Times aligned on the first SD night (2 normal nights kept before it).", fixed = TRUE)
   # another variable: a mean
@@ -106,7 +106,9 @@ test_that("what the filters of the plot above do to each plot (as said in the wi
   # a filter on the phase removes the dark bins from the bar plot...
   light <- d[phase == "L"]
   expect_equal(summarise_flies(light, meta, "asleep", "total")$value, rep(3 * 360, 3))
-  # ... and "Average per day" then divides by the days of data left (36 h = 1.5 days): twice the light-phase value
+  # ... and "Average per day" divides by the days of data within the time and day filters (3 days), not shrunk by the
+  # phase filter (3.13.2; before, 36 h = 1.5 days: twice the light-phase value); without the data before the filters, as before
+  expect_equal(summarise_flies(light, meta, "asleep", "per_day", full = d, code = filters(quote(phase %in% "L")))$value, rep(360, 3))
   expect_equal(summarise_flies(light, meta, "asleep", "per_day")$value, rep(3 * 360 / 1.5, 3))
   expect_equal(summarise_flies(light, meta, "asleep", "L")$value, rep(360, 3))
   # the latency only takes the nights from the plot: the last light bin before lights off keeps a night
@@ -229,7 +231,7 @@ test_that("the plots of the sleep tab send where their flies are, with their tab
     set_dataset(plot_rv, d[day == 3], "my.csv")
     session$setInputs(`summary-period` = "D")
     session$flushReact()
-    expect_match(output$`summary-window`, "^Sleep from ZT 60 to ZT 72 \\(day 3\\), dark phases only, 3 flies \\(12 h of data per fly\\)")
+    expect_match(output$`summary-window`, "^Sleep from ZT 60 to ZT 72 \\(day 3\\), dark phases only, 3 flies \\(12 h of data shown per fly\\)")
     expect_match(output$`summary-window`, "Over: dark phase", fixed = TRUE)
     expect_match(output$`latency-window`, "^Nights from lights off at ZT 60 \\(night of day 3")
   })
