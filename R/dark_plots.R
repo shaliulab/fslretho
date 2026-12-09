@@ -212,7 +212,11 @@ use_dark_plots <- function() {
   if (!is.function(current)) return(invisible(FALSE))
   if (!identical(current, print_on_screen)) {
     utils::assignInMyNamespace("shiny_print_ggplot", current)
-    utils::assignInNamespace("custom_print.ggplot", print_on_screen, ns = "shiny")
+    # (R warns that it changes a locked binding of shiny: that is what is meant)
+    withCallingHandlers(
+      utils::assignInNamespace("custom_print.ggplot", print_on_screen, ns = "shiny"),
+      warning = function(w) if (grepl("locked binding", conditionMessage(w))) invokeRestart("muffleWarning")
+    )
   }
   invisible(TRUE)
 }

@@ -78,7 +78,13 @@ load_params <- reactive(list(velocity_correction_coef = 0.0048, min_time_immobil
 # R processes of this R session still alive (running a task), other than the spare one (see take_process)
 r_children <- function() {
   spare <- if (!is.null(SPARE$process)) SPARE$process$get_pid() else -1
-  kids <- ps::ps_children(ps::ps_handle(), recursive = TRUE)
+  # a child can end while ps lists the children (an error, then): list them again
+  kids <- NULL
+  for (i in 1:5) {
+    kids <- tryCatch(ps::ps_children(ps::ps_handle(), recursive = TRUE), error = function(e) NULL)
+    if (!is.null(kids)) break
+    Sys.sleep(0.05)
+  }
   kids <- Filter(function(p) tryCatch(ps::ps_status(p) != "zombie" && grepl("^R", ps::ps_name(p)) && ps::ps_pid(p) != spare,
                                       error = function(e) FALSE), kids)
   length(kids)

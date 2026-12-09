@@ -229,18 +229,16 @@ flySummaryUI <- function(id, note = NULL) {
       column(4, selectInput(ns("period"), "Over", choices = SUMMARY_PERIODS, width = "100%")),
       column(3, uiOutput(ns("fill_ui")))
     ),
-    div(
-      style = "position: relative;",
-      plotOutput(ns("plot"), height = "400px", hover = hoverOpts(ns("hover"), delay = 80, delayType = "throttle")),
-      uiOutput(ns("tooltip"))
-    ),
-    helpText("Computed on the data shown in the plot above (with its filters). Flies are sorted by date, machine and ROI: hover a bar to see which fly it is.", note)
+    plotOutput(ns("plot"), height = "400px"),
+    window_output(ns("window")),
+    helpText("Computed on the data shown in the plot above (with its filters). Flies are sorted by date, machine and ROI: hover a bar to see which fly it is (it is outlined in the other plots of the tab too).", note)
   ),
   shinydashboard::box(
     width = NULL, title = "Groups",
     fluidRow(column(4, uiOutput(ns("group_ui")))),
     plotOutput(ns("groups"), height = "450px"),
-    helpText("One point per fly: the variable on the Y axis of the first plot, over the period chosen above, grouped by the variable on the X axis.")
+    window_output(ns("groups_window")),
+    helpText("One point per fly: the variable on the Y axis of the first plot, over the period chosen above, grouped by the variable on the X axis. Hover a point to see which fly it is.")
   ))
 }
 
@@ -249,9 +247,10 @@ flySummaryUI <- function(id, note = NULL) {
 #' @param vars variables offered; the first one is selected
 #' @param plot_y reactive, the variable on the Y axis of the plot above (for the group plot)
 #' @param bouts_rv the bouts shown in the plot, one row per bout (boutsShownServer), for the variable duration
+#' @param tab name of the tab: a fly hovered is outlined in all its plots of one value per fly (see fly_hover.R)
 #' @return dataset with the per-fly values
 #' @noRd
-flySummaryServer <- function(id, plot_rv, meta_rv, vars, plot_y = reactive(NULL), bouts_rv = NULL) {
+flySummaryServer <- function(id, plot_rv, meta_rv, vars, plot_y = reactive(NULL), bouts_rv = NULL, tab = id) {
   moduleServer(
     id,
     function(input, output, session) {
@@ -270,10 +269,11 @@ flySummaryServer <- function(id, plot_rv, meta_rv, vars, plot_y = reactive(NULL)
                     selected = intersect(c("genotype", "condition", "treatment"), choices)[1], width = "100%")
       })
 
+      uses_bouts <- function(var) !is.null(bouts_rv) && var == "duration"
       # both plots and the downloads take their values from here
       fly_values <- function(var) {
         meta <- behavr::meta(meta_rv$data)
-        if (!is.null(bouts_rv) && var == "duration") summarise_bouts(req(bouts_rv$data), meta, input$period)
+        if (uses_bouts(var)) summarise_bouts(req(bouts_rv$data), meta, input$period)
         else summarise_flies(plot_rv$data, meta, var, input$period)
       }
       summary <- reactive({
@@ -298,7 +298,31 @@ flySummaryServer <- function(id, plot_rv, meta_rv, vars, plot_y = reactive(NULL)
           ggprism::theme_prism(base_size = 16) +
           ggplot2::theme(axis.text.x = ggplot2::element_blank(), axis.ticks.x = ggplot2::element_blank(),
                          panel.grid.major.x = ggplot2::element_blank())
+        send_fly_layout(session, "plot", tab, "bar", fly_bars(s),
+                        fly_tips(s, summary_label(input$var, input$period), fill, extra = extra_tip))
         gg
+      })
+
+      # more about each fly in the tooltips: the data or the bouts behind its value
+      extra_tip <- function(fly) {
+        if ("n_bouts" %in% names(fly)) list(c("Sleep bouts", as.character(fly$n_bouts)))
+        else if ("hours" %in% names(fly)) list(c("Hours of data", format(round(fly$hours, 1))))
+      }
+
+      # which data the values come from (see fly_hover.R)
+      window_text <- function(var, s) {
+        code <- plot_rv$code_filters
+        sd_nights <- sd_nights_kept(meta_rv$data)
+        if (uses_bouts(var)) window_bouts_text(req(bouts_rv$data), input$period, s, code, sd_nights)
+        else window_flies_text(plot_rv$data, var, input$period, s, code, sd_nights)
+      }
+      output$window <- renderText({
+        s <- req(summary())
+        safely(context = "describing the data of the values", window_text(input$var, s))
+      })
+      output$groups_window <- renderText({
+        s <- req(group_values())
+        safely(context = "describing the data of the values", window_text(group_var(), s))
       })
 
       meta_columns <- reactive({
@@ -327,31 +351,10 @@ flySummaryServer <- function(id, plot_rv, meta_rv, vars, plot_y = reactive(NULL)
         s <- req(group_values())
         x <- req(input$group)
         req(x %in% names(s))
-        group_boxplot(s, x, summary_label(group_var(), input$period))
-      })
-
-      output$tooltip <- renderUI({
-        hover <- input$hover
-        s <- summary()
-        if (is.null(hover) || is.null(s)) return(NULL)
-        i <- round(hover$x)
-        if (i < 1 || i > nrow(s) || is.null(hover$y) || hover$y > max(s$value[i], 0) || hover$y < min(s$value[i], 0)) return(NULL)
-        fly <- s[i]
-        rows <- list(
-          c("Fly", as.character(fly$id)),
-          if ("machine_name" %in% names(fly)) c("Machine", fly$machine_name)
-          else if ("experiment_id" %in% names(fly)) c("Monitor", sub(".*\\|", "", fly$experiment_id)),
-          if ("region_id" %in% names(fly)) c("ROI", fly$region_id),
-          if (isTruthy(input$fill) && input$fill %in% names(fly)) c(input$fill, as.character(fly[[input$fill]])),
-          c(summary_label(input$var, input$period), format(signif(fly$value, 3))),
-          if ("n_bouts" %in% names(fly)) c("Sleep bouts", fly$n_bouts) else c("Hours of data", format(round(fly$hours, 1)))
-        )
-        rows <- rows[!sapply(rows, is.null)]
-        div(
-          class = "fsl-tooltip",
-          style = sprintf("left: %dpx; top: %dpx;", round(hover$coords_css$x) + 15, round(hover$coords_css$y) + 10),
-          lapply(rows, function(r) div(tags$b(paste0(r[1], ": ")), r[2]))
-        )
+        label <- summary_label(group_var(), input$period)
+        gg <- group_boxplot(s, x, label)
+        send_fly_layout(session, "groups", tab, "point", fly_points(gg, s, x), fly_tips(s, label, x, extra = extra_tip))
+        gg
       })
 
       output_rv

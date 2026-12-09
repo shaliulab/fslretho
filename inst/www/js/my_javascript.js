@@ -148,3 +148,132 @@ $(document).on('shiny:bound', function (e) {
   s.refreshItems();
   s.refreshOptions(false);
 });
+
+// Plots with one value per fly (One value per fly, Groups, Sleep latency; see R/fly_hover.R). The server sends where each
+// fly is drawn, in the units of the plot (message fsl-fly-layout), and shiny sends the coordinates of each plot with its
+// image (shiny:value). Hovering a fly outlines it and dims the other flies, in that plot and in the other plots of the
+// same tab, and shows a tooltip. Nothing goes to the server when the mouse moves.
+(function () {
+  var plots = {};  // by output id: {tab, kind, flies, tips, coordmap}
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+    });
+  }
+  function plot(id) { return plots[id] || (plots[id] = {flies: [], tips: {}}); }
+
+  Shiny.addCustomMessageHandler('fsl-fly-layout', function (m) {
+    var p = plot(m.plot);
+    p.tab = m.tab; p.kind = m.kind; p.flies = m.flies || []; p.tips = m.tips || {};
+  });
+  $(document).on('shiny:value', function (e) {
+    if (plots[e.name] || (e.value && e.value.coordmap)) plot(e.name).coordmap = e.value && e.value.coordmap;
+  });
+
+  // the panel of the plot, and from the units of the plot to CSS pixels of the image
+  function geometry(id) {
+    var p = plots[id];
+    var el = document.getElementById(id);
+    var img = el && el.querySelector('img');
+    if (!p || !p.coordmap || !img || !img.clientWidth || !p.coordmap.panels || !p.coordmap.panels.length) return null;
+    var cm = p.coordmap, panel = cm.panels[0], d = panel.domain, r = panel.range;
+    var sx = img.clientWidth / (cm.dims.width || img.naturalWidth), sy = img.clientHeight / (cm.dims.height || img.naturalHeight);
+    return {
+      el: el, img: img,
+      left: r.left * sx, right: r.right * sx, top: r.top * sy, bottom: r.bottom * sy,
+      x: function (v) { return (r.left + (v - d.left) / (d.right - d.left) * (r.right - r.left)) * sx; },
+      y: function (v) { return (r.bottom + (v - d.bottom) / (d.top - d.bottom) * (r.top - r.bottom)) * sy; },
+      unit: Math.abs((r.right - r.left) / (d.right - d.left)) * sx
+    };
+  }
+
+  // the fly under the mouse: the column of its bar, or the nearest point (within 12 px)
+  function flyAt(id, x, y) {
+    var p = plots[id], g = geometry(id);
+    if (!g || x < g.left || x > g.right || y < g.top || y > g.bottom) return null;
+    var best = null, bestD = Infinity;
+    p.flies.forEach(function (f) {
+      var d;
+      if (p.kind === 'bar') d = Math.abs(g.x(f.x) - x) <= g.unit * 0.5 ? Math.abs(g.x(f.x) - x) : Infinity;
+      else { var dx = g.x(f.x) - x, dy = g.y(f.y) - y; d = Math.sqrt(dx * dx + dy * dy); if (d > 12) d = Infinity; }
+      if (d < bestD) { bestD = d; best = f; }
+    });
+    return best;
+  }
+
+  function clear(id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    $(el).find('.fsl-fly-panel, .fsl-fly-tip').remove();
+    $(el).removeClass('fsl-fly-hovering');
+  }
+
+  // outline the fly in a plot and dim the others (the outline casts a shadow over the rest of the panel)
+  function outline(id, flyId) {
+    clear(id);
+    var p = plots[id], g = geometry(id);
+    if (!g || !flyId) return;
+    var f = null;
+    p.flies.forEach(function (fly) { if (fly.id === flyId) f = fly; });
+    if (!f) return;
+    var panel = document.createElement('div');
+    panel.className = 'fsl-fly-panel';
+    var top = g.img.offsetTop, left = g.img.offsetLeft;
+    $(panel).css({left: left + g.left, top: top + g.top, width: g.right - g.left, height: g.bottom - g.top});
+    var mark = document.createElement('div');
+    if (p.kind === 'bar') {
+      var w = Math.max(g.unit * 0.85, 4), y0 = g.y(f.y0), y1 = g.y(f.y1);
+      var t = Math.min(y0, y1), h = Math.max(Math.abs(y1 - y0), 3);
+      mark.className = 'fsl-fly-mark fsl-fly-bar';
+      $(mark).css({left: g.x(f.x) - w / 2 - g.left, top: t - g.top - (h === 3 ? 1.5 : 0), width: w, height: h});
+    } else {
+      mark.className = 'fsl-fly-mark fsl-fly-point';
+      $(mark).css({left: g.x(f.x) - 9 - g.left, top: g.y(f.y) - 9 - g.top});
+    }
+    panel.appendChild(mark);
+    if (getComputedStyle(g.el).position === 'static') g.el.style.position = 'relative';
+    g.el.appendChild(panel);
+    $(g.el).addClass('fsl-fly-hovering');
+  }
+
+  function tooltip(id, flyId, x, y) {
+    var p = plots[id], g = geometry(id);
+    var rows = p.tips[flyId];
+    if (!g || !rows) return;
+    var tip = document.createElement('div');
+    tip.className = 'fsl-tooltip fsl-fly-tip';
+    tip.innerHTML = rows.map(function (r) { return '<div><b>' + escapeHtml(r[0]) + ':</b> ' + escapeHtml(r[1]) + '</div>'; }).join('');
+    g.el.appendChild(tip);
+    // next to the mouse, inside the plot
+    var left = g.img.offsetLeft + x + 15, top = g.img.offsetTop + y + 10;
+    if (left + tip.offsetWidth > g.el.clientWidth) left = g.img.offsetLeft + x - tip.offsetWidth - 15;
+    if (top + tip.offsetHeight > g.el.clientHeight) top = Math.max(0, g.el.clientHeight - tip.offsetHeight);
+    $(tip).css({left: left, top: top});
+  }
+
+  var current = {};  // fly hovered, by tab
+  function hover(tab, flyId, from, x, y) {
+    if (current[tab] && current[tab].fly === flyId && current[tab].from === from && !flyId) return;
+    current[tab] = {fly: flyId, from: from};
+    Object.keys(plots).forEach(function (id) { if (plots[id].tab === tab) outline(id, flyId); });
+    if (flyId) tooltip(from, flyId, x, y);
+  }
+
+  $(document).on('mousemove', '.shiny-plot-output img', function (e) {
+    var el = this.parentElement, id = el.id, p = plots[id];
+    if (!p || !p.tab) return;
+    var rect = this.getBoundingClientRect();
+    var x = e.clientX - rect.left, y = e.clientY - rect.top;
+    var f = flyAt(id, x, y);
+    hover(p.tab, f ? f.id : null, id, x, y);
+  });
+  $(document).on('mouseleave', '.shiny-plot-output img', function () {
+    var p = plots[this.parentElement.id];
+    if (p && p.tab) hover(p.tab, null, this.parentElement.id);
+  });
+  // a plot drawn again (other data, size or theme): its outline is gone
+  $(document).on('shiny:value', function (e) { if (plots[e.name]) clear(e.name); });
+
+  window.fslFlyHover = {plots: plots, flyAt: flyAt, hover: hover, geometry: geometry};
+})();

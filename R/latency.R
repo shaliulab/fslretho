@@ -47,8 +47,8 @@ sleep_bouts <- function(data) {
 #' @param shown optional data.table with id and t (start of each bin), e.g. the data of the sleep plot,
 #' with its filters: only its flies, and the nights overlapping its bins, are used
 #' @param bin length of the bins of `shown`, in seconds
-#' @return data.table with the metadata, value (latency in minutes) and nights (number of nights averaged);
-#' NULL if no fly has a latency
+#' @return data.table with the metadata, value (latency in minutes) and nights (number of nights averaged), with the
+#' attribute nights_used (id and zt12, the lights off of each night averaged); NULL if no fly has a latency
 #' @noRd
 sleep_latency <- function(data, meta, kind = "first", shown = NULL, bin = 0) {
   b <- sleep_bouts(data)
@@ -81,7 +81,9 @@ sleep_latency <- function(data, meta, kind = "first", shown = NULL, bin = 0) {
   meta[, id := as.character(id)]
   out <- meta[out, on = "id"]
   out[, id := factor(id, levels = intersect(sorted_flies(meta), id))]
-  out[order(id)]
+  out <- out[order(id)]
+  data.table::setattr(out, "nights_used", per_night[, .(id, zt12)])
+  out
 }
 
 #' Box plot of one value per fly, by group
@@ -117,19 +119,21 @@ sleepLatencyUI <- function(id) {
       )
     ),
     plotOutput(ns("plot"), height = "450px"),
+    window_output(ns("window")),
     helpText(
       "One point per fly: the time from lights off (ZT12) to the start of the first (or the longest) sleep bout of the night, ",
       "averaged over the nights recorded. A bout already running at lights off does not count; nights without sleep are skipped. ",
-      "Uses the flies and days shown in the plot above (with its filters)."
+      "Uses the flies and days shown in the plot above (with its filters). Hover a point to see which fly it is."
     )
   )
 }
 
 #' @param plot_rv dataset shown in the sleep plot (filtered binned data): its flies and days are used
 #' @param scored_rv the loaded dataset (scored, one row per window), for the bouts and the metadata
+#' @param tab name of the tab, see flySummaryServer
 #' @return dataset with the latency of every fly
 #' @noRd
-sleepLatencyServer <- function(id, plot_rv, scored_rv) {
+sleepLatencyServer <- function(id, plot_rv, scored_rv, tab = id) {
   moduleServer(
     id,
     function(input, output, session) {
@@ -162,7 +166,18 @@ sleepLatencyServer <- function(id, plot_rv, scored_rv) {
         s <- latency()
         validate(need(!is.null(s) && nrow(s) > 0, "No sleep latency: the data shown has no lights off (ZT12) followed by sleep."))
         x <- if (isTruthy(input$group) && input$group %in% names(s)) input$group else NULL
-        group_boxplot(s, x, latency_label(input$kind))
+        gg <- group_boxplot(s, x, latency_label(input$kind))
+        send_fly_layout(session, "plot", tab, "point", fly_points(gg, s, x),
+                        fly_tips(s, latency_label(input$kind), if (is.null(x)) character(0) else x,
+                                 extra = function(fly) list(c("Nights averaged", as.character(fly$nights)))))
+        gg
+      })
+
+      output$window <- renderText({
+        req(plot_rv$data)
+        s <- latency()
+        safely(context = "describing the data of the values",
+               window_latency_text(attr(s, "nights_used"), s, plot_rv$code_filters, sd_nights_kept(scored_rv$data)))
       })
 
       output_rv

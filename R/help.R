@@ -230,8 +230,12 @@ help_binning <- function() {
     tags$h4("One value per fly"),
     tags$p(
       "The bar plot at the bottom of the Sleep and Bout tabs shows one bar per fly, computed on the data of the plot above ",
-      "(with its filters). Flies are sorted by date, machine and ROI; hover a bar to see which fly it is. For sleep, the value ",
-      "is minutes of sleep: over the whole period shown, per day, or in the light (ZT 0-12) or dark (ZT 12-24) phase per day. ",
+      "(with all its filters: times, days, phases, metadata and values). Flies are sorted by date, machine and ROI. Hover a bar ",
+      "(or a point of the Groups and Sleep latency plots) to see which fly it is: it is outlined in all these plots of the tab, ",
+      "with its details next to the mouse. The line below each plot says which data the values come from (times, days, phases, ",
+      "flies, filters, SD alignment). For sleep, the value ",
+      "is minutes of sleep: over the whole period shown, per day (the total divided by the hours of data / 24, so with a ",
+      "filter on the phase it is not the sleep of whole days), or in the light (ZT 0-12) or dark (ZT 12-24) phase per day. ",
       "For bouts it is the mean duration of all the sleep bouts of the fly that start in the period, each weighing the same, so it does not ",
       "depend on Bout binning (until version 3.6.0 it was the average of the bins). For other variables (P(Wake), activity...) it is the ",
       "average of the bins over the period."
@@ -242,7 +246,9 @@ help_binning <- function() {
       "first sleep bout of the night, averaged over all the nights recorded (ZT12, ZT36...). A bout already running at lights off ",
       "does not count, and nights without a bout starting between ZT12 and ZT24 are skipped (", tags$code("nights"),
       " in the download gives the number of nights averaged). Unfold ", tags$b("Latency"), " to use the latency to the longest ",
-      "sleep bout of the night instead. Only the flies and days shown in the sleep plot (with its filters) are used."
+      "sleep bout of the night instead. Only the flies and nights shown in the sleep plot (with its filters) are used: a night ",
+      "counts if the plot shows a bin in it or the bin just before lights off, and then the whole night of the recording is used, ",
+      "whatever the filters on times, phases or values. Over (One value per fly) does not apply to it."
     )
   )
 }
