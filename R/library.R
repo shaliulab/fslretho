@@ -266,8 +266,11 @@ libraryUI <- function(id) uiOutput(NS(id, "box"))
 #' * chosen: reactiveVal, list(path, name, query, load, time) when the user picks the flies of a selection
 #'   (load: link and load them right away)
 #' * restore: function(query), to show a selection again (e.g. the one of a saved session)
+#' * stop: reactive, the clicks of the Stop button of the box (the Load tab stops the linking or loading running)
+#' @param busy reactive, TRUE while a linking or loading runs (from wherever it was started): the Stop button of the box
+#'   is drawn enabled then. The Load tab enables and disables it afterwards, with its own Stop button
 #' @noRd
-libraryServer <- function(id, user) {
+libraryServer <- function(id, user, busy = reactive(FALSE)) {
   moduleServer(
     id,
     function(input, output, session) {
@@ -338,6 +341,10 @@ libraryServer <- function(id, user) {
               div(
                 class = "fsl-link-buttons",
                 actionButton(ns("use_load"), "Link & load these flies", icon = icon("play"), class = "btn-primary"),
+                # as the Stop button of the Load tab, and with it: enabled while a linking or loading runs
+                actionButton(ns("stop"), "Stop", icon = icon("stop"), class = "btn-danger",
+                             disabled = if (!isTRUE(isolate(busy()))) "disabled",
+                             title = "Stop the linking or loading that is running"),
                 actionButton(ns("use"), "Use these flies", icon = icon("check"),
                              title = "Use these flies as the metadata above, to Link them and choose which to load"),
                 actionButton(ns("save"), "Save selection", icon = icon("save")),
@@ -589,7 +596,8 @@ libraryServer <- function(id, user) {
         redraw(isolate(redraw()) + 1)
       })
 
-      list(chosen = chosen, restore = function(q) if (isolate(access())) restore(q), access = access)
+      list(chosen = chosen, restore = function(q) if (isolate(access())) restore(q), access = access,
+           stop = reactive(input$stop))
     }
   )
 }

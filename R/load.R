@@ -738,7 +738,7 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
       # the file uploaded, the metadata library or a saved session opened (query: the selection of the library, see
       # library.R; kind: file, library or session; label: what the reload button loads)
       metadata_source <- reactiveVal(NULL)
-      library <- libraryServer("library", user)
+      library <- libraryServer("library", user, busy)
       observeEvent(input$metadata, {
         metadata_source(list(paths = input$metadata$datapath, name = input$metadata$name[1], query = NULL, kind = "file",
                              label = sprintf("the metadata file %s", input$metadata$name[1])))
@@ -889,8 +889,13 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
         busy(TRUE)
         TRUE
       }
-      observeEvent(busy(), session$sendCustomMessage("fsl-disable", list(id = session$ns("stop"), disabled = !busy())))
-      observeEvent(input$stop, {
+      # the Stop buttons of the Load tab and of the metadata library box: enabled together, and both stop the same task
+      observeEvent(busy(), {
+        for (id in c("stop", "library-stop")) session$sendCustomMessage("fsl-disable", list(id = session$ns(id), disabled = !busy()))
+      })
+      observeEvent(input$stop, stop_running())
+      observeEvent(library$stop(), stop_running())
+      stop_running <- function() {
         task <- running$task
         running$task <- NULL
         if (!isTRUE(busy()) || is.null(task$stop) || !task$stop()) {
@@ -902,7 +907,7 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
         # the dataset of the app is only replaced once a load is complete: that of before stays
         showNotification(sprintf("%s stopped. The data loaded before, if any, is still the one in use.", task$what),
                          type = "warning", duration = 10, id = "fsl_stopped")
-      })
+      }
 
       #' @param keep_selection keep the flies that were not selected unselected (reload)
       #' @param then_load load the selected flies once linked

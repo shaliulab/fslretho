@@ -1,3 +1,8 @@
+fslretho 3.13.1
+---------------------------------------------------------------------
+
+* My metadata library: a Stop button next to "Link & load these flies", the same as the one next to Link & load in the Load tab. Both are enabled together while a linking or loading runs, wherever it was started (Load tab, library, reload, session), and either one stops it. How stopping works does not change.
+
 fslretho 3.13.0
 ---------------------------------------------------------------------
 

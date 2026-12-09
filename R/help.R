@@ -16,7 +16,7 @@ help_workflow <- function() {
               tags$b("Load selected flies"), " to load them and score sleep (or press ", tags$b("Link & load"),
               " to link and load every fly in one click). A .db file that cannot be read (damaged, empty, or not downloaded) ",
               "only leaves out the flies of its recording: a warning lists each of those files, with why and how many flies were left out. ",
-              tags$b("Stop"), " (next to Link & load) ends the linking or loading that is running, including downloads and reload: ",
+              tags$b("Stop"), " (next to Link & load, and next to Link & load these flies in My metadata library) ends the linking or loading that is running, including downloads and reload: ",
               "the data loaded before stays in use, and a .db file cut short by the stop is deleted, not kept as if complete."),
       tags$li(tags$b("Scoring parameters"), " (top bar): decide when a fly counts as moving and when as asleep. Changing them re-scores the loaded data."),
       tags$li(tags$b("Sleep / Bout binning"), " (top bar): choose the bin length and how each bin is summarised."),

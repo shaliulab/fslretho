@@ -245,3 +245,115 @@ test_that("two users: the one who stops does not stop the other", {
     })
   }))
 })
+
+# A metadata library (one sheet) with the flies of these machines, and the conf of a user (alice) who has access to it
+library_of <- function(machines, date = "2024-01-01") {
+  dir <- tempfile("library")
+  dir.create(dir)
+  writeLines(c("machine_name,date,region_id,reference_hour", sprintf("%s,%s,%d,7", rep(machines, each = 2), date, 1:2)),
+             file.path(dir, "workbook - flies.csv"))
+  list(metadata_library = list(path = dir, users = "alice"), folders = list(users = list(path = tempfile("users"))))
+}
+
+# the messages that enable or disable buttons (fsl-disable), sent to the browser from now on
+record_disable <- function(session) {
+  sent <- new.env()
+  sent$messages <- list()
+  # the session of a module is a proxy of the session of the app (a MockShinySession in testServer)
+  root <- if (inherits(session, "session_proxy")) .subset2(session, "parent") else session
+  root$sendCustomMessage <- function(type, message) {
+    if (identical(type, "fsl-disable")) sent$messages[[length(sent$messages) + 1]] <- message
+    invisible()
+  }
+  sent
+}
+last_state <- function(sent, id) {
+  m <- Filter(function(x) identical(x$id, id), sent$messages)
+  if (length(m) == 0) NA else m[[length(m)]]$disabled
+}
+
+test_that("the metadata library box has a Stop button next to Link & load, enabled only while something runs", {
+  with_conf(library_of("E_001"), {
+    testServer(libraryServer, args = list(user = reactiveVal("alice"), busy = reactive(FALSE)), {
+      session$flushReact()
+      html <- output$box$html
+      # right after Link & load these flies
+      expect_match(html, '(?s)id="proxy1-use_load".*?</button>\\s*<button[^>]*id="proxy1-stop"', perl = TRUE)
+      stop_button <- regmatches(html, regexpr('<button[^>]*id="proxy1-stop"[^>]*>', html))
+      expect_length(stop_button, 1)
+      expect_match(stop_button, 'btn-danger')
+      expect_match(stop_button, 'title="Stop the linking or loading that is running"')
+      expect_match(stop_button, 'disabled="disabled"')
+      expect_null(session$getReturned()$stop())
+      session$setInputs(stop = 1)
+      expect_equal(session$getReturned()$stop(), 1)
+    })
+    # drawn while something runs (e.g. the box appears after signing in during a load): enabled
+    testServer(libraryServer, args = list(user = reactiveVal("alice"), busy = reactive(TRUE)), {
+      session$flushReact()
+      html <- output$box$html
+      stop_button <- regmatches(html, regexpr('<button[^>]*id="proxy1-stop"[^>]*>', html))
+      expect_length(stop_button, 1)
+      expect_false(grepl("disabled", stop_button))
+    })
+  })
+})
+
+test_that("both Stop buttons are enabled together, whatever started the task, and either one stops it", {
+  results <- slow_results()
+  with_processes(with_conf(c(library_of(sprintf("E_%03d", 1:4)), list(scopr = list(folders = list(results = list(path = results))))), {
+    testServer(loadDataServer, args = list(reload = reactive(0), params = load_params, parent_session = NULL, user = reactiveVal("alice")), {
+      sent <- record_disable(session)
+      session$setInputs(result_dir = results, source = "local")
+      # started from the Load tab, stopped from the box
+      session$setInputs(metadata = metadata_file(sprintf("E_%03d", 1:4)))
+      session$setInputs(link_load = 1)
+      wait_for(session, function() identical(running$task$what, "Loading"))
+      expect_false(last_state(sent, "proxy1-stop"))
+      expect_false(last_state(sent, "proxy1-library-stop"))
+      session$setInputs(`library-stop` = 1)
+      expect_false(busy())
+      session$flushReact()
+      expect_true(last_state(sent, "proxy1-stop"))
+      expect_true(last_state(sent, "proxy1-library-stop"))
+      Sys.sleep(1)
+      expect_equal(r_children(), 0)
+      expect_null(output_rv$data)
+
+      # started from the box (Link & load these flies), stopped from the box while loading
+      session$setInputs(`library-use_load` = 1)
+      wait_for(session, function() identical(running$task$what, "Loading"))
+      expect_identical(metadata_source()$kind, "library")
+      expect_false(last_state(sent, "proxy1-stop"))
+      expect_false(last_state(sent, "proxy1-library-stop"))
+      session$setInputs(`library-stop` = 2)
+      expect_false(busy())
+      session$flushReact()
+      expect_true(last_state(sent, "proxy1-stop"))
+      expect_true(last_state(sent, "proxy1-library-stop"))
+      Sys.sleep(1)
+      expect_equal(r_children(), 0)
+      expect_null(output_rv$data)
+      # with nothing running, Stop of the box says so
+      session$setInputs(`library-stop` = 3)
+      expect_false(busy())
+
+      # started from the box, stopped from the Load tab
+      session$setInputs(`library-use_load` = 2)
+      wait_for(session, function() identical(running$task$what, "Loading"))
+      session$setInputs(stop = 1)
+      expect_false(busy())
+      expect_null(output_rv$data)
+
+      # loading again from the box works, and both buttons are disabled at the end
+      session$setInputs(`library-use_load` = 3)
+      wait_for(session, function() !is.null(output_rv$data))
+      expect_equal(nrow(behavr::meta(output_rv$data)), 8)
+      expect_false(busy())
+      session$flushReact()
+      expect_true(last_state(sent, "proxy1-stop"))
+      expect_true(last_state(sent, "proxy1-library-stop"))
+      expect_equal(r_children(), 0)
+    })
+  }))
+})
