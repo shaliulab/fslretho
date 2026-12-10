@@ -36,11 +36,11 @@ server <- function(input, output, session) {
   sleep_plot <- esquisseModuleServer(
     "sleepPlot", sleep_data, x_unit = c(t = "hours"),
     hardcoded_dragula = list(mapping = list(xvar = "t", yvar = "asleep"), geom = "pop_etho"),
-    # asleep (the fraction of each bin asleep) shown as minutes asleep per bin
+    # asleep (the fraction of each bin asleep) shown as minutes asleep per bin, and the units of the distances, frames
+    # and midline crosses (see sleep_y_axis)
     y_rescale = function() {
-      minutes <- input[["sleepBin-summary_time_window"]]
-      if (is.null(minutes) || !identical(input[["sleepBin-summary_FUN"]], "mean")) return(NULL)
-      list(var = "asleep", factor = minutes, label = sprintf("Time asleep per %s min bin (min)", minutes))
+      sleep_y_axis(input[["sleepPlot-esquisse-dragvars"]]$target$yvar[1], input[["sleepBin-summary_time_window"]],
+                   input[["sleepBin-summary_FUN"]])
     }
   )
   bout_plot <- esquisseModuleServer(
@@ -58,7 +58,8 @@ server <- function(input, output, session) {
   sleep_y <- reactive(input[["sleepPlot-esquisse-dragvars"]]$target$yvar[1])
   bout_y <- reactive(input[["boutPlot-esquisse-dragvars"]]$target$yvar[1])
   sleep_summary <- flySummaryServer("sleepSummary", sleep_plot, loaded_data, tab = "sleep",
-                                    vars = c("asleep", "p_wake", "p_doze", "activity", "moving", "interactions", "max_velocity"),
+                                    vars = c("asleep", "p_wake", "p_doze", "activity", "moving", "interactions", "max_velocity",
+                                             "sum_distance", "max_distance", "n_points", "midline_crosses"),
                                     plot_y = sleep_y, full_rv = sleep_data)
   sleep_days <- sleepByDayServer("sleepDays", sleep_plot, loaded_data)
   sleep_latency_rv <- sleepLatencyServer("sleepLatency", sleep_plot, loaded_data, tab = "sleep")

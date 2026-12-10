@@ -197,19 +197,30 @@ frame_distances <- function(xy_dist_log10x1000) {
   pmax(0, 10^(v / 1000) - 10^(min(v, na.rm = TRUE) / 1000))
 }
 
-#' The motion detector of sleepr (max_velocity_detector), with the distance moved in each window (sum_velocity)
+#' The motion detector of sleepr (max_velocity_detector), with the distance moved in each window (sum_distance)
 #'
 #' max_velocity, moving, interactions and beam_crosses are computed as in sleepr::max_velocity_detector (the same code).
-#' sum_velocity is the sum of the distances moved between consecutive frames (frame_distances, a fraction of the width
+#' sum_distance is the sum of the distances moved between consecutive frames (frame_distances, a fraction of the width
 #' of the ROI) of all the frames of the window, each from the frame before it (for the first frame of the window, the
 #' last frame of the window before). As for max_velocity, frames masked after an interaction of the sleep depriver
 #' (masking_duration) count as 0, and windows with too few frames are removed if curate is TRUE.
+#'
+#' max_distance (since 3.15.0) is the largest of the distances that sum_distance adds up (so never more than sum_distance):
+#' max_velocity times the coefficient, but without the 1 / ROI width offset and with the step into the window.
+#'
+#' midline_crosses (since 3.15.0) is the number of times the fly crossed the midline of the ROI in the window, with a
+#' margin against tracking jitter (see midline_crossings).
+#' @param midline_margin margin d around the midline, as a fraction of the ROI width (see DEFAULT_MIDLINE_MARGIN)
 #' @noRd
 fsl_max_velocity_detector <- function(data, time_window_length, velocity_correction_coef = 3e-3, masking_duration = 6,
-                                      curate = TRUE) {
+                                      curate = TRUE, midline_margin = DEFAULT_MIDLINE_MARGIN) {
   dt <- x <- .N <- . <- velocity <- moving <- dist <- beam_cross <- has_interacted <- NULL
   interaction_id <- masked <- interactions <- xy_dist_log10x1000 <- max_velocity <- velocity_corrected <- NULL
-  distance <- t_round <- NULL
+  distance <- t_round <- midline_cross <- NULL
+  if (!is.numeric(midline_margin) || length(midline_margin) != 1 || is.na(midline_margin) || midline_margin < 0 ||
+      midline_margin >= 0.5) {
+    stop("the midline margin must be a fraction of the ROI width, from 0 to less than 0.5")
+  }
   message(sprintf("Velocity correction coefficient: %#.4f", velocity_correction_coef))
   d <- sleepr::prepare_data_for_motion_detector(data, c("t", "xy_dist_log10x1000", "x"), time_window_length,
                                                 "has_interacted", curate = curate)
@@ -233,29 +244,60 @@ fsl_max_velocity_detector <- function(data, time_window_length, velocity_correct
   d[, velocity := ifelse(masked & interaction_id != 0, 0, velocity)]
   d[, distance := ifelse(masked & interaction_id != 0, 0, distance)]
   d[, beam_cross := !masked & beam_cross]
+  d[, midline_cross := midline_crossings(x, midline_margin) & !(masked & interaction_id != 0)]
   d[, interaction_id := NULL]
   d[, masked := NULL]
   d[, velocity_corrected := velocity * dt / a]
   d_small <- d[, .(max_velocity = max(velocity_corrected[2:.N]), interactions = as.integer(sum(has_interacted)),
-                   beam_crosses = as.integer(sum(beam_cross)), sum_velocity = sum(distance)), by = "t_round"]
+                   beam_crosses = as.integer(sum(beam_cross)), sum_distance = sum(distance), max_distance = max(distance),
+                   midline_crosses = as.integer(sum(midline_cross))), by = "t_round"]
   d_small[, moving := ifelse(max_velocity > 1, TRUE, FALSE)]
   data.table::setnames(d_small, "t_round", "t")
-  data.table::setcolorder(d_small, c("t", "max_velocity", "interactions", "beam_crosses", "moving", "sum_velocity"))
+  data.table::setcolorder(d_small, c("t", "max_velocity", "interactions", "beam_crosses", "moving", "max_distance",
+                                     "sum_distance", "midline_crosses"))
   d_small
 }
+#' Margin around the midline of the ROI for midline_crosses, as a fraction of the ROI width (about 7 pixels of 375). In
+#' OR88 (61 flies), crossings counted with a margin of 0, 0.005, 0.01, 0.02, 0.04 and 0.06: 1070, 1048, 1029, 1027, 1022
+#' and 1014 per fly and day (medians): most of the jitter is gone at 0.01; 0.02 is about half the length of a fly.
+#' @noRd
+DEFAULT_MIDLINE_MARGIN <- 0.02
+
+#' Frames where the fly crossed the midline of the ROI, with a margin against jitter (hysteresis)
+#'
+#' The side of the fly is known only when it is more than d from the midline: x < 0.5 - d (one side) or x > 0.5 + d (the
+#' other), x as a fraction of the ROI width, as scopr reads it. In the band between, and in frames without a position,
+#' the fly keeps the last side known. A crossing is the frame where the side known changes, i.e. where the fly reaches the
+#' far edge of the band: entering the band and going back to the same side is not a crossing, and a crossing that starts
+#' in one window and ends in the next is counted once, in the window where it ends. The side at the start is that of the
+#' first frame outside the band. With d = 0, a frame exactly on the midline keeps the side before.
+#' @param x position of the fly in each frame, in time order (fraction of the ROI width)
+#' @param d margin, fraction of the ROI width
+#' @return logical, one per frame: TRUE where the fly crossed
+#' @noRd
+midline_crossings <- function(x, d = DEFAULT_MIDLINE_MARGIN) {
+  side <- ifelse(x < 0.5 - d, -1L, ifelse(x > 0.5 + d, 1L, NA_integer_))
+  # the last side known, frame by frame (NA before the first frame outside the band)
+  known <- cummax(ifelse(is.na(side), 0L, seq_along(side)))
+  confirmed <- ifelse(known == 0L, NA_integer_, side[pmax(known, 1L)])
+  crossed <- c(FALSE, diff(confirmed) != 0)
+  crossed & !is.na(crossed)
+}
+
 attr(fsl_max_velocity_detector, "needed_columns") <- function(...) c("xy_dist_log10x1000", "x", "has_interacted")
 
-#' The sleep annotation of sleepr (sleep_annotation), with the distance moved in each window (sum_velocity)
+#' The sleep annotation of sleepr (sleep_annotation), with the distance moved in each window (sum_distance)
 #'
 #' asleep, moving and max_velocity are those of sleepr::sleep_annotation (the same code, with the same motion detector,
-#' see fsl_max_velocity_detector). sum_velocity is empty (NA) in the windows filled in because the fly was not tracked
-#' (is_interpolated), whose max_velocity is that of the window before, as in sleepr.
+#' see fsl_max_velocity_detector). max_distance, sum_distance and midline_crosses are empty (NA) in the windows filled in
+#' because the fly was not tracked (is_interpolated), whose max_velocity is that of the window before, as in sleepr.
+#' n_points is the number of frames whose time is in the window (0 if none; also in the windows curate removed).
 #' @noRd
 fsl_sleep_annotation <- function(data, time_window_length = 10, min_time_immobile = 300,
                                  motion_detector_FUN = fsl_max_velocity_detector, ...) {
-  moving <- .N <- is_interpolated <- .SD <- asleep <- sum_velocity <- NULL
-  columns_to_keep <- c("t", "x", "y", "max_velocity", "sum_velocity", "interactions", "beam_crosses", "moving", "asleep",
-                       "is_interpolated")
+  moving <- .N <- is_interpolated <- .SD <- asleep <- sum_distance <- midline_crosses <- n_points <- NULL
+  columns_to_keep <- c("t", "x", "y", "max_velocity", "max_distance", "sum_distance", "n_points", "midline_crosses",
+                       "interactions", "beam_crosses", "moving", "asleep", "is_interpolated")
   message(sprintf("Time window length: %s", time_window_length))
   message(sprintf("Min time immobile: %s", min_time_immobile))
   wrapped <- function(d) {
@@ -274,7 +316,14 @@ fsl_sleep_annotation <- function(data, time_window_length = 10, min_time_immobil
     d_small[is_interpolated == TRUE, moving := FALSE]
     d_small[, asleep := sleepr:::sleep_contiguous(moving, 1 / time_window_length, min_valid_time = min_time_immobile)]
     d_small <- stats::na.omit(d[d_small, on = c("t"), roll = TRUE])
-    if ("sum_velocity" %in% names(d_small)) d_small[is_interpolated == TRUE, sum_velocity := NA_real_]
+    # windows filled in: no values of their own (the motion detector had no frames there)
+    for (col in intersect(c("sum_distance", "max_distance", "midline_crosses"), names(d_small))) {
+      data.table::set(d_small, i = which(d_small$is_interpolated), j = col, value = NA)
+    }
+    # frames of the fly in each window (scopr leaves out the inferred ones), also those curate removed; 0 if none
+    frames <- d[, .(n = .N), by = .(t = time_window_length * floor(t / time_window_length))]
+    d_small[, n_points := frames$n[match(t, frames$t)]]
+    d_small[is.na(n_points), n_points := 0L]
     d_small[, intersect(columns_to_keep, colnames(d_small)), with = FALSE]
   }
   if (is.null(data.table::key(data))) return(wrapped(data))
@@ -293,7 +342,7 @@ attr(fsl_sleep_annotation, "parameters") <- function(motion_detector_FUN = fsl_m
 #' Annotations the user can choose from in the scoring parameters
 #' @noRd
 ANNOTATIONS <- list(
-  # sleepr::sleep_annotation, with sum_velocity (since version 3.14.0)
+  # sleepr::sleep_annotation, with sum_distance (since version 3.14.0)
   `sleep annotation` = fsl_sleep_annotation,
   `distance annotation` = sleepr::sum_movement_detector,
   `SD in-progress annotation` = sd_inprogress_annotation,

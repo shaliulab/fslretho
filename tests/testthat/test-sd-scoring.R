@@ -234,3 +234,20 @@ test_that("the window lengths offered lose no windows, and sessions with the oth
   expect_false(windows_incomplete(NULL))
   expect_false(windows_incomplete(d[, .(id, t)]))
 })
+
+test_that("the totals of a bin across the start of the SD count each window once, whatever its length (3.15.0)", {
+  for (w in list(c(10, 10), c(10, 60), c(60, 10))) {
+    d <- double_scored(sd = c(2400, 6000), w = w)
+    out <- keep_one_scoring(d, ranges(2400, 6000), w)
+    out[, `:=`(sum_distance = 0.5, n_points = 3L, midline_crosses = 1L, max_distance = t / 1e5)]
+    rows <- plain(out)[, .(n = .N, last = max(max_distance) * 1e5), by = .(t = floor(t / 1800) * 1800)]
+    for (fun in c("mean", "median", "max")) {
+      b <- plain(bin_dataset(out, 30, SUMMARY_FUNCTIONS[[fun]]))
+      expect_equal(b$t, rows$t)
+      expect_equal(b$sum_distance, rows$n * 0.5)
+      expect_equal(b$n_points, rows$n * 3L)
+      expect_equal(b$midline_crosses, rows$n)
+      expect_equal(b$max_distance, rows$last / 1e5)
+    }
+  }
+})

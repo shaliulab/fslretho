@@ -54,6 +54,18 @@ scoringParamsUI <- function(id) {
         multiple = TRUE, width = "100%"
       ),
       checkboxInput(ns("curate"), label = "Discard windows with too little tracking data (curate)", value = TRUE),
+      numericInput(
+        ns("midline_margin"), label = "Midline margin for midline crosses (fraction of the ROI width)",
+        value = DEFAULT_MIDLINE_MARGIN, min = 0, max = 0.2, step = 0.005, width = "100%"
+      ),
+      helpText(
+        title = paste(
+          "A crossing counts once the fly is beyond the band on the other side;",
+          "moving into the band and back is tracking jitter, not a crossing."
+        ),
+        "midline_crosses (Sleep (scored) download): the fly must go this far past the middle of the tube for a crossing",
+        "to count (0.02 = about 7 pixels; 0 counts every change of side). It also applies during SD."
+      ),
       helpText("DAM data: only the minimum time immobile is used (a minute with any beam cross is a minute moving).")
     ),
     div(
@@ -99,6 +111,12 @@ scoringParamsServer <- function(id) {
         # only passed when changed, so the results cached with the default are reused
         masking <- function(value) if (is.null(value) || is.na(value)) DEFAULT_MASKING_DURATION else value
         if (masking(input$masking_duration) != DEFAULT_MASKING_DURATION) params$masking_duration <- masking(input$masking_duration)
+        # the same for the midline margin (midline_crosses), also during the SD; an empty or wrong value: the default
+        margin <- input$midline_margin
+        if (is.numeric(margin) && length(margin) == 1 && !is.na(margin) && margin >= 0 && margin < 0.5 &&
+            margin != DEFAULT_MIDLINE_MARGIN) {
+          params$midline_margin <- margin
+        }
         if (isTRUE(input$differentiate_SD)) {
           params$velocity_correction_coef_sd <- input$velocity_correction_coef_sd
           params$min_time_immobile_sd <- input$min_time_immobile_sd

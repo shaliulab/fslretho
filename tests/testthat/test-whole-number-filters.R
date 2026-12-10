@@ -171,3 +171,17 @@ test_that("with 50 values or more the column keeps a slider, in steps of 1 inste
   # the same rows for a range
   expect_equal(kept_by(x, "n_inactive", c(5, 20)), kept_by(d, "n_inactive", c(5, 20)))
 })
+
+test_that("n_points and midline_crosses are plotted as numbers (a slider in steps of 1), never as categories (3.15.0)", {
+  d <- data.table::data.table(id = "a", t = c(0, 1800, 3600), n_points = c(180L, 175L, 0L), midline_crosses = c(3L, NA, 0L),
+                              sum_distance = c(1.5, 0.25, NA))
+  types <- whole_number_types(d)
+  expect_equal(types, c(n_points = "integer", midline_crosses = "integer"))
+  plotted <- coerce_columns(data.table::copy(d), names(types))
+  expect_is(plotted$n_points, "numeric")
+  expect_is(plotted$midline_crosses, "numeric")
+  expect_false(is.factor(plotted$midline_crosses))
+  expect_equal(plotted$midline_crosses, c(3, NA, 0))
+  back <- restore_columns(plotted, types)
+  expect_equal(back, d)
+})

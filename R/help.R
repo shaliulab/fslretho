@@ -146,6 +146,14 @@ help_scoring <- function() {
       "Change it with ", tags$i("Ignore movement after an interaction"), ": use 0 when the interaction is light (optogenetic stimulation), ",
       "which does not move the tube, so all the movement of the fly counts."
     ),
+    tags$p(
+      tags$i("Midline margin for midline crosses"), " (default 0.02 of the ROI width, about 7 pixels or 1.3 mm, half a fly): ",
+      tags$code("midline_crosses"), " of the Sleep (scored) download counts a crossing of the middle of the tube only when the ",
+      "fly gets more than this past the middle, on the other side, so that tracking jitter around the middle does not count. ",
+      "In OR88 (61 flies), median crossings per fly and day: 1070 with 0, 1048 with 0.005, 1029 with 0.01, 1027 with 0.02, ",
+      "1022 with 0.04, 1014 with 0.06. It applies to the whole recording, SD included, and does not change the sleep scoring. ",
+      "It is not used by DAM data."
+    ),
     tags$h4("DAM monitors"),
     tags$p(
       "DAM monitors count how many times the fly crosses an infrared beam each minute (", tags$code("activity"), "). ",
@@ -339,15 +347,28 @@ help_other <- function() {
       list("Sleep (scored)", paste(
         "One row per fly and window: asleep and, for ethoscope data, moving (as scored), max_velocity (the largest distance",
         "between two consecutive frames of the window, as a fraction of the width of the region of interest, divided by the",
-        "Velocity correction coefficient: moving is max_velocity above 1) and sum_velocity (the distance moved in the window,",
-        "as a fraction of the width of the region of interest: the sum of the distances between consecutive frames). The card of",
-        "the Download datasets tab says exactly how they are computed."
+        "Velocity correction coefficient: moving is max_velocity above 1. Despite its name it is not a velocity and has no",
+        "unit; the name is kept for compatibility with the rest of rethomics), sum_distance (the distance moved in the",
+        "window, as a fraction of the width of the region of interest: the sum of the distances between consecutive frames;",
+        "called sum_velocity in 3.14.0, and renamed when a session saved then is opened) and midline_crosses (the number of",
+        "times the fly crossed the middle of its tube in the window). A crossing counts only when the fly goes past a band",
+        "around the middle, the Midline margin d of the Scoring parameters (0.02 of the ROI width by default, about 7 pixels",
+        "or 1.3 mm, half a fly): its side is known only when x < 0.5 - d or x > 0.5 + d, and in the band it keeps the last",
+        "side known, so tracking jitter around the middle and going into the band and back do not count. The crossing is",
+        "counted in the window where the fly reaches the far edge of the band, once, also when it started in the window",
+        "before; a crossing reached in a frame masked after an interaction (the sleep depriver moved the tube) is not",
+        "counted. With d = 0 every change of side counts, as beam_crosses of sleepr. The card of the Download datasets tab",
+        "says exactly how they are computed."
       )),
       list("Sleep (binned)", paste(
         "The bins of the Sleep analysis plot, with its filters: the plotted variable first, then the interval (default / sd),",
         "then asleep, sleep_minutes (minutes asleep in the bin), P(Wake) and P(Doze) with the minutes they are computed on",
         "(n_inactive, n_active), interactions, moving, activity, max_velocity, is_interpolated (windows without data,",
-        "filled in) and sd_on, those in the data."
+        "filled in) and sd_on, those in the data. For ethoscope data scored with 3.15.0 or later, also the totals of the",
+        "bin: sum_distance (distance moved, in ROI widths), n_points (frames) and midline_crosses (crossings), and",
+        "max_distance (the largest step between two frames in the bin, in ROI widths). These four keep their name and are",
+        "summed (max_distance: the largest) whatever the summary function chosen, which applies to the other variables",
+        "(asleep, moving, max_velocity...); windows without frames are left out, and a bin with none of them is empty."
       )),
       list("Sleep (binned, average of flies)", paste(
         "The average of the flies in each bin of the file above, for the plotted variable: the mean (every fly weighs the same),",

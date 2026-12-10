@@ -11,6 +11,12 @@ CATEGORY_COLUMNS <- c("region_id", "datetime", "fly_count", "day")
 #' @noRd
 WHOLE_NUMBER_COLUMNS <- c("n_inactive", "n_active", "sd_shift_days", "sd_nights_kept")
 
+#' Counts plotted as numbers (since 3.15.0): never a list, as a list would make them categories in the plot (a boxplot
+#' of t by midline_crosses). They are doubles in the plot, so that datamods gives them a slider in steps of 1, and
+#' integers again in the data that leaves the plot (see restore_columns).
+#' @noRd
+COUNT_COLUMNS <- c("n_points", "midline_crosses")
+
 #' Most values a list filter can have: datamods leaves out the filter of a category with 50 values or more (its
 #' drop_id(), for identifiers). A column of whole numbers with more values (e.g. n_inactive with bins of 50 min or more)
 #' keeps a slider, in steps of 1 (see coerce_columns).
@@ -25,7 +31,7 @@ LIST_MAX_VALUES <- 49
 #' @return named character: the type of each column ("integer" or "double"), named by column
 #' @noRd
 whole_number_types <- function(data, meta_columns = character(0)) {
-  cols <- setdiff(intersect(c(WHOLE_NUMBER_COLUMNS, meta_columns), names(data)), c(CATEGORY_COLUMNS, "id", "t"))
+  cols <- setdiff(intersect(c(WHOLE_NUMBER_COLUMNS, COUNT_COLUMNS, meta_columns), names(data)), c(CATEGORY_COLUMNS, "id", "t"))
   whole <- vapply(cols, function(col) {
     x <- data[[col]]
     if (!class(x)[1] %in% c("integer", "numeric")) return(FALSE)
@@ -48,6 +54,10 @@ coerce_columns <- function(data, whole = character(0)) {
   for (col in intersect(c(CATEGORY_COLUMNS, whole), names(data))) {
     x <- data[[col]]
     if (is.factor(x)) next
+    if (col %in% COUNT_COLUMNS) {
+      if (is.integer(x)) data.table::set(data, j = col, value = as.double(x))
+      next
+    }
     levels <- sort(unique(x[!is.na(x)]))
     if (col %in% CATEGORY_COLUMNS || length(levels) <= LIST_MAX_VALUES) {
       data.table::set(data, j = col, value = factor(x, levels = levels))

@@ -106,6 +106,34 @@ Y_VARS <- c(
   "duration", "body_movement", "activity"
 )
 
+#' Variables of the scoring (since 3.15.0) binned with their own summary, whatever the summary function chosen: the
+#' totals of the bin (sum_distance in ROI widths, n_points in frames, midline_crosses in crossings) and its largest
+#' max_distance (ROI widths). They are computed on the windows of the bin, each once (not weighed by its length), and
+#' the windows without frames (empty values) are left out; a bin without any value is empty.
+#' @noRd
+BIN_OWN_SUMMARY <- c(sum_distance = "sum", n_points = "sum", midline_crosses = "sum", max_distance = "max")
+
+#' Y axis of the Sleep analysis plot: asleep in minutes per bin (with the mean), and the units of the variables with their
+#' own summary (see BIN_OWN_SUMMARY), whatever the summary function
+#' @param y variable on the Y axis
+#' @param minutes length of the bins
+#' @param fun name of the summary function
+#' @return NULL or the list expected by y_rescale of esquisse (var, factor, label)
+#' @noRd
+sleep_y_axis <- function(y, minutes, fun) {
+  if (is.null(y) || is.null(minutes) || length(y) != 1) return(NULL)
+  bin <- sprintf("%s min bin", minutes)
+  switch(
+    y,
+    asleep = if (identical(fun, "mean")) list(var = "asleep", factor = minutes, label = sprintf("Time asleep per %s (min)", bin)),
+    sum_distance = list(var = y, label = sprintf("Distance moved per %s (ROI widths)", bin)),
+    max_distance = list(var = y, label = sprintf("Largest step between frames in a %s (ROI widths)", bin)),
+    n_points = list(var = y, label = sprintf("Frames per %s", bin)),
+    midline_crosses = list(var = y, label = sprintf("Midline crosses per %s", bin)),
+    NULL
+  )
+}
+
 #' Bin a behavr table in time
 #'
 #' The binning of the app (Sleep analysis tab).
@@ -115,6 +143,7 @@ Y_VARS <- c(
 #'
 #' Within each fly and time bin:
 #' * asleep, moving, interactions, max_velocity... are summarised with FUN (e.g. the fraction of time asleep if FUN = mean)
+#' * sum_distance, n_points and midline_crosses are summed and max_distance is the largest (see BIN_OWN_SUMMARY)
 #' * sd_on becomes TRUE if the SD was running during the whole bin
 #' * x (position in the tube) becomes pareto: did the fly stay in a small part of the tube?
 #' * p_wake and p_doze are added, the probabilities of leaving the inactive and the active state
@@ -158,6 +187,17 @@ bin_dataset <- function(data, minutes, FUN, min_transition_minutes = 5, sleep_mi
     by = .(id, interval, t = floor(t / bin_length) * bin_length),
     .SDcols = vars
   ]
+  own <- intersect(names(BIN_OWN_SUMMARY), names(d))
+  if (length(own)) {
+    summarise_own <- function(x, how) {
+      x <- x[!is.na(x)]
+      if (length(x) == 0) return(if (is.integer(x)) NA_integer_ else NA_real_)
+      if (how == "sum") sum(x) else max(x)
+    }
+    totals <- d[, lapply(stats::setNames(own, own), function(col) summarise_own(get(col), BIN_OWN_SUMMARY[[col]])),
+                by = .(id, interval, t = floor(t / bin_length) * bin_length)]
+    out <- totals[out, on = c("id", "interval", "t")]
+  }
   if ("moving" %in% names(d)) {
     out <- transition_probabilities(d, bin_length, min_transition_minutes)[out, on = c("id", "interval", "t")]
   }
@@ -202,6 +242,8 @@ binDataUI <- function(id) {
   tagList(
     sliderInput(ns("summary_time_window"), label = "Bin length (minutes)", value = 30, min = 5, max = 120, step = 5),
     selectizeInput(ns("summary_FUN"), label = "Summary function", choices = names(SUMMARY_FUNCTIONS), selected = "mean"),
+    helpText(paste("Applies to asleep, moving, max_velocity... sum_distance, n_points and midline_crosses are always the",
+                   "totals of the bin, and max_distance its largest.")),
     numericInput(ns("min_transition_minutes"), label = "Minimum minutes for P(Wake) / P(Doze)", value = 5, min = 0, max = 60, step = 1),
     helpText("Bins where the fly was inactive (active) for fewer minutes get no P(Wake) (P(Doze)). 0 keeps all values.")
   )

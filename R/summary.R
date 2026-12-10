@@ -28,7 +28,11 @@ sorted_flies <- function(meta) {
 #' Label of the value plotted, e.g. "Sleep per day (min)"
 #' @noRd
 summary_label <- function(var, period) {
-  name <- switch(var, asleep = "Sleep", duration = "Bout duration", p_wake = "P(Wake)", p_doze = "P(Doze)", var)
+  # the variables with their own summary in the bins (see BIN_OWN_SUMMARY): the mean of the bins of the fly
+  name <- switch(var, asleep = "Sleep", duration = "Bout duration", p_wake = "P(Wake)", p_doze = "P(Doze)",
+                 sum_distance = "Distance moved per bin (ROI widths)",
+                 max_distance = "Largest step between frames in a bin (ROI widths)",
+                 n_points = "Frames per bin", midline_crosses = "Midline crosses per bin", var)
   if (var == "asleep") {
     paste0(name, switch(period, total = "", per_day = " per day", L = " in the light phase, per day", D = " in the dark phase, per day"), " (min)")
   } else {

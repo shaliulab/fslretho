@@ -185,6 +185,7 @@ sessionsServer <- function(id, loaded, user = reactive(NULL), restore_selection 
         safely(context = "loading the session", {
           s <- parse_session_value(input$session)
           d <- readRDS(file.path(sessions_dir(s$where, user()), paste0(s$name, ".rds")))
+          d$data <- rename_old_columns(d$data)
           set_dataset(output_rv, d$data, d$name, d$query)
           use_session(s$name, d$data, d$name, d$query)
           if (has_double_sd_scoring(d$data)) {
@@ -293,4 +294,21 @@ session_metadata <- function(data) {
   # list columns cannot be written to a .csv file
   for (col in names(meta)) if (is.list(meta[[col]])) data.table::set(meta, j = col, value = vapply(meta[[col]], function(x) paste(as.character(unlist(x)), collapse = ";"), character(1)))
   list(metadata = meta, problem = "")
+}
+
+#' Columns renamed since a session was saved: their new name, in the data opened (the session file is not changed)
+#' @noRd
+SESSION_RENAMED_COLUMNS <- c(
+  # 3.14.0 -> 3.15.0: a distance, not a velocity
+  sum_velocity = "sum_distance"
+)
+
+#' The data of a session with the column names of this version (see SESSION_RENAMED_COLUMNS)
+#' @noRd
+rename_old_columns <- function(data) {
+  if (!data.table::is.data.table(data)) return(data)
+  old <- intersect(names(SESSION_RENAMED_COLUMNS), names(data))
+  old <- old[!SESSION_RENAMED_COLUMNS[old] %in% names(data)]
+  if (length(old)) data.table::setnames(data, old, unname(SESSION_RENAMED_COLUMNS[old]))
+  data
 }

@@ -73,7 +73,7 @@ DOWNLOAD_DETAILS <- list(
   ),
   `sleep-scored` = list(
     title = "Sleep (scored)",
-    summary = "Asleep, moving and distance moved in every window",
+    summary = "Asleep, moving, distance, frames, midline crosses per window",
     needs = "Load data first",
     description = paste(
       "Whether every fly was asleep in every time window, before binning: the scoring itself, with the",
@@ -81,15 +81,27 @@ DOWNLOAD_DETAILS <- list(
       "For ethoscope data, also: moving, whether the fly moved in the window (as scored: max_velocity above 1);",
       "max_velocity, the largest distance moved between two consecutive frames of the window, as a fraction of the width of",
       "the region of interest (ROI, about 375 pixels), divided by the Velocity correction coefficient (0.0048 by default),",
-      "so without unit (sleepr's velocity: the time between frames cancels out, the 1 / ROI width stored with every distance is",
-      "not taken off, and the first frame of the window is not counted);",
-      "and sum_velocity, the distance moved in the window, as a fraction of the ROI width: the sum of the distances",
+      "so without unit: despite its name it is not a velocity (sleepr's velocity: the time between frames cancels out; the",
+      "name is kept for the rest of rethomics), the 1 / ROI width stored with every distance is not taken off, and the first",
+      "frame of the window is not counted;",
+      "sum_distance (sum_velocity in 3.14.0), the distance moved in the window, as a fraction of the ROI width: the sum of the distances",
       "between consecutive frames of all its frames, the first one from the last frame before the window (xy_dist_log10x1000",
       "of the .db, 1000 x log10(1 / ROI width + distance), turned back into the distance; the time between frames is not used).",
       "Frames masked after an interaction of the sleep depriver count as 0 in both.",
       "In a window without frames (the fly was not tracked), moving is FALSE, max_velocity that of the window before",
-      "and sum_velocity empty. During an SD scored with its own parameters, the window carries the values of that scoring.",
-      "DAM data has no max_velocity nor sum_velocity."
+      "and sum_distance empty. During an SD scored with its own parameters, the window carries the values of that scoring.",
+      "max_distance: the largest of the distances that sum_distance adds up (same unit, so never more than sum_distance):",
+      "max_velocity times the coefficient, but without the 1 / ROI width offset and with the step into the window.",
+      "n_points: the number of frames of the fly in the window (rows of the .db whose time is in the window, frames masked",
+      "after an interaction included, inferred frames not), 0 in a window without frames; a window with frames but",
+      "removed by curate (20 frames or fewer in its minute) keeps its number.",
+      "midline_crosses: the number of times the fly crossed the middle of its tube in the window. Its side is known only",
+      "when it is more than the Midline margin (Scoring parameters, 0.02 of the ROI width by default, about 7 pixels) from",
+      "the middle; in between, and in frames without a position, it keeps the last side known. A crossing is counted in",
+      "the window where the fly reaches the other side of that band, once, also if it started in the window before;",
+      "going into the band and back is not a crossing, nor a crossing reached in a frame masked after an interaction.",
+      "max_distance, sum_distance and midline_crosses are empty in a window without frames.",
+      "DAM data has none of max_velocity, max_distance, sum_distance, n_points and midline_crosses."
     ),
     row = "One row per fly and window (Window length: 10 s by default)",
     from = "Load tab"
@@ -422,12 +434,15 @@ binned_column_name <- function(var, fun = "mean") {
 #' @noRd
 SLEEP_BINNED_VARS <- c(
   "asleep", "sleep_min", "p_wake", "n_inactive", "p_doze", "n_active",
-  "interactions", "moving", "activity", "max_velocity", "is_interpolated", "sd_on"
+  "interactions", "moving", "activity", "max_velocity", "is_interpolated", "sd_on",
+  # since 3.15.0, with their own summary (see BIN_OWN_SUMMARY): their name does not change
+  "max_distance", "sum_distance", "n_points", "midline_crosses"
 )
 
 #' Binned variables that are not summarised with the summary function: their name does not change
 #' @noRd
-UNSUMMARISED_VARS <- c("p_wake", "p_doze", "n_inactive", "n_active", "sleep_min", "sd_on", "pareto")
+UNSUMMARISED_VARS <- c("p_wake", "p_doze", "n_inactive", "n_active", "sleep_min", "sd_on", "pareto",
+                       "max_distance", "sum_distance", "n_points", "midline_crosses")
 
 #' Turn a label such as "Sleep per day (min)" into a column name such as sleep_per_day_minutes
 #'
@@ -525,8 +540,10 @@ export_table <- function(name, data, y = NULL, fun = "mean", groups = character(
       keep(c("id", "t", y), c("id", "t", binned_column_name(y, fun)))
     },
     `bouts-one-per-row` = keep(c("id", "t", "duration"), c("id", "t", "bout_duration_s")),
-    # moving, max_velocity and sum_velocity: ethoscope data (since version 3.14.0; not in DAM data)
-    `sleep-scored` = keep(c("id", "t", "asleep", "moving", "max_velocity", "sum_velocity")),
+    # moving, max_velocity and sum_distance (sum_velocity in 3.14.0): ethoscope data, not in DAM data
+    # midline_crosses since 3.15.0
+    `sleep-scored` = keep(c("id", "t", "asleep", "moving", "max_velocity", "max_distance", "sum_distance", "n_points",
+                            "midline_crosses")),
     `raw-data` = keep(c("id", "t", "x", "y"), c("id", "t", "x_position", "y_position")),
     `sleep-summary` = {
       cols <- c("id", "day", "sleep_min_L", "sleep_min_D", "sleep_min", "data_min_L", "data_min_D")
