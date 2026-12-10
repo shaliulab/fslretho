@@ -1214,3 +1214,14 @@ html[data-theme="dark"] .fsl-logo[alt="VIB"] {
   border-radius: 3px;
   padding: 2px 4px;
 }
+
+/* plot filters with a long list of values (more than 15, see my_javascript.js): the list scrolls, with All / None */
+.fsl-filter-many .selectize-input {
+  max-height: 7.5em;
+  overflow-y: auto;
+}
+.fsl-filter-links {
+  font-size: 0.85em;
+  margin-left: 0.5em;
+  font-weight: normal;
+}

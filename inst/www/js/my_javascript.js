@@ -133,20 +133,46 @@ Shiny.addCustomMessageHandler('fsl-disable', function (m) {
   $('#' + m.id).prop('disabled', m.disabled);
 });
 
-// Plot filters (esquisse): the days are whole numbers, filtered with a list of the days present (see coerce_columns).
+// Plot filters (esquisse): columns of whole numbers (day, n_inactive, n_active, sd_shift_days, metadata such as
+// reference_hour...) are filtered with a list of the values present (see coerce_columns and WHOLE_NUMBER_COLUMNS).
 // datamods lists them in the order they appear in the data: show them in increasing order (0, 1, 2, ..., 10).
-// The id of a filter ends with the column name in hexadecimal: 646179 is "day".
+// The id of a filter ends with filter_ and the column name in hexadecimal (646179 is "day").
+// A list with many values (more than 15, e.g. n_inactive with long bins) scrolls, and gets two links: All and None,
+// to keep a few values with None and then typing them (the list searches as you type).
+var FSL_FILTER_ID = /filter-data-filter_[0-9a-f]+$/;
+var FSL_FILTER_MANY = 15;
 $(document).on('shiny:bound', function (e) {
   var el = e.target;
-  if (!el || !/filter-data-filter_646179$/.test(el.id) || !el.selectize) return;
+  if (!el || !FSL_FILTER_ID.test(el.id) || !el.selectize) return;
   var s = el.selectize;
-  var values = Object.keys(s.options).sort(function (a, b) { return Number(a) - Number(b); });
-  values.forEach(function (v, i) { s.options[v].$order = i; });
-  s.settings.sortField = '$order';
-  var items = s.items.slice().sort(function (a, b) { return Number(a) - Number(b); });
-  s.items = items;
-  s.refreshItems();
-  s.refreshOptions(false);
+  var keys = Object.keys(s.options);
+  var numeric = keys.length > 0 && keys.every(function (v) { return v.trim() !== '' && isFinite(Number(v)); });
+  if (numeric) {
+    var byNumber = function (a, b) { return Number(a) - Number(b); };
+    keys.sort(byNumber).forEach(function (v, i) { s.options[v].$order = i; });
+    s.settings.sortField = '$order';
+    // the chips of the values kept, in that order too: added again, without telling shiny (the values do not change)
+    var items = s.items.slice().sort(byNumber);
+    s.clear(true);
+    s.addItems(items, true);
+    s.refreshOptions(false);
+    s.close();
+    s.blur();
+  }
+  // the box of the filter: its label and the list
+  var $group = $(el).closest('.shiny-input-container').parent();
+  if (keys.length > FSL_FILTER_MANY && $group.find('.fsl-filter-all').length === 0) {
+    $group.addClass('fsl-filter-many');
+    var $links = $('<span class="fsl-filter-links"></span>');
+    var all = $('<a href="#" class="fsl-filter-all">All</a>').on('click', function (ev) {
+      ev.preventDefault(); s.setValue(Object.keys(s.options).sort(numeric ? function (a, b) { return Number(a) - Number(b); } : undefined));
+    });
+    var none = $('<a href="#" class="fsl-filter-none">None</a>').on('click', function (ev) {
+      ev.preventDefault(); s.clear(); s.focus();
+    });
+    $links.append(keys.length + ' values: ', all, ' · ', none);
+    $group.find('label.control-label').first().after($links);
+  }
 });
 
 // Plots with one value per fly (One value per fly, Groups, Sleep latency; see R/fly_hover.R). The server sends where each

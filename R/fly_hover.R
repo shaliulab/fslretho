@@ -153,13 +153,31 @@ describe_condition <- function(cond) {
   name <- function(x) if (is.name(x)) as.character(x) else NULL
   value <- function(x) tryCatch(eval(x, baseenv()), error = function(e) NULL)
   num <- function(x) format(signif(x, 4), trim = TRUE, drop0trailing = TRUE, scientific = FALSE)
+  # values listed: whole numbers (day, n_inactive...) as ranges in increasing order, e.g. "day 1-2, 4"
+  listed <- function(var, values) {
+    if (length(values) && all(grepl("^-?[0-9]+$", values))) return(paste(var, day_ranges(values)))
+    paste0(var, ": ", paste(values, collapse = ", "))
+  }
   # x %in% c(...): the values kept
   if (is.call(cond) && identical(cond[[1]], as.name("%in%")) && !is.null(name(cond[[2]]))) {
     var <- name(cond[[2]])
     values <- as.character(value(cond[[3]]))
-    if (var == "day" && length(values) && all(grepl("^-?[0-9]+$", values))) return(paste("day", day_ranges(values)))
     if (var == "phase") return(paste("phase", paste(sort(values, decreasing = TRUE), collapse = "+")))
-    return(paste0(var, ": ", paste(values, collapse = ", ")))
+    return(listed(var, values))
+  }
+  # !(x %in% c(...)), as datamods writes it when most values are kept (maybe with & !is.na(x)): the values left out
+  if (is.call(cond) && identical(cond[[1]], as.name("&")) && length(cond) == 3 && is.call(cond[[3]]) &&
+      identical(cond[[3]][[1]], as.name("!"))) {
+    cond <- cond[[2]]
+  }
+  if (is.call(cond) && identical(cond[[1]], as.name("!")) && length(cond) == 2) {
+    inner <- cond[[2]]
+    if (is.call(inner) && identical(inner[[1]], as.name("("))) inner <- inner[[2]]
+    if (is.call(inner) && identical(inner[[1]], as.name("%in%")) && !is.null(name(inner[[2]]))) {
+      var <- name(inner[[2]])
+      values <- as.character(value(inner[[3]]))
+      if (length(values)) return(paste(listed(var, values), "left out"))
+    }
   }
   # x >= a & x <= b: a range
   if (is.call(cond) && identical(cond[[1]], as.name("(")) && length(cond) == 2) cond <- cond[[2]]

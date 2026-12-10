@@ -77,7 +77,7 @@ test_that("the day filter of the plots is a list of the days present, not a slid
   # the id that the javascript (order of the days) looks for
   expect_equal(id, "filter_646179")
   js <- readLines(system.file("www", "js", "my_javascript.js", package = "fslretho"))
-  expect_true(any(grepl("filter-data-filter_646179", js, fixed = TRUE)))
+  expect_true(grepl(sub(".*/(.*)/;$", "\\1", grep("var FSL_FILTER_ID", js, value = TRUE)), paste0("sleepPlot-esquisse-controls-filter-data-", id)))
   day <- regmatches(ui, regexpr(sprintf('<select id="[^"]*%s"[^>]*multiple[^>]*>.*?</select>', id), ui))
   expect_length(day, 1)
   for (v in 1:4) expect_match(day, sprintf('<option value="%d" selected>', v))

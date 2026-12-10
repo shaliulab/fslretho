@@ -274,6 +274,15 @@ help_plots <- function() {
       "in the Data panel below the plot. The day filter lists the days in the data: keep the ones to show, ",
       "e.g. 2 and 3, or 1 and 4 (they do not need to be consecutive)."
     ),
+    tags$p(
+      "The other columns of whole numbers are lists of their values too, in increasing order: ", tags$code("n_inactive"),
+      " and ", tags$code("n_active"), " (minutes used for P(Wake) and P(Doze) in each bin), ", tags$code("sd_shift_days"),
+      " and the columns of the metadata with whole numbers only (e.g. ", tags$code("reference_hour"), "). ",
+      "A long list scrolls and has two links: All, and None to then type the values to keep (the list searches as you type). ",
+      "A column with 50 values or more (e.g. ", tags$code("n_inactive"), " with bins of 50 min or more) keeps a slider, ",
+      "in steps of 1. Columns with decimals (", tags$code("start_sd"), ", ", tags$code("end_sd"), ", the measures) keep their slider. ",
+      "In the plot builder these lists are categories (one colour per value); the summaries and the downloads use them as numbers."
+    ),
     tags$p(tags$b("Premade"), " shows the sleep and SD interactions of every fly, without any configuration."),
     tags$h4("Snapshot viewer"),
     tags$p(
@@ -327,7 +336,13 @@ help_other <- function() {
     tags$p("The Download datasets tab describes every file, with an example of its first rows; the menu of the same name in the top bar has the same files."),
     help_table(list(
       list("Ethoscope .db files", "The raw recordings of the loaded flies, in a .zip."),
-      list("Sleep (scored)", "One row per fly and window: moving, asleep, sd_on..."),
+      list("Sleep (scored)", paste(
+        "One row per fly and window: asleep and, for ethoscope data, moving (as scored), max_velocity (the largest distance",
+        "between two consecutive frames of the window, as a fraction of the width of the region of interest, divided by the",
+        "Velocity correction coefficient: moving is max_velocity above 1) and sum_velocity (the distance moved in the window,",
+        "as a fraction of the width of the region of interest: the sum of the distances between consecutive frames). The card of",
+        "the Download datasets tab says exactly how they are computed."
+      )),
       list("Sleep (binned)", paste(
         "The bins of the Sleep analysis plot, with its filters: the plotted variable first, then the interval (default / sd),",
         "then asleep, sleep_minutes (minutes asleep in the bin), P(Wake) and P(Doze) with the minutes they are computed on",

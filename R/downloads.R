@@ -73,11 +73,23 @@ DOWNLOAD_DETAILS <- list(
   ),
   `sleep-scored` = list(
     title = "Sleep (scored)",
-    summary = "Asleep or not, in every time window",
+    summary = "Asleep, moving and distance moved in every window",
     needs = "Load data first",
     description = paste(
       "Whether every fly was asleep in every time window, before binning: the scoring itself, with the",
-      "Scoring parameters of the top bar. The largest table: use it to bin or score the data your own way."
+      "Scoring parameters of the top bar. The largest table: use it to bin or score the data your own way.",
+      "For ethoscope data, also: moving, whether the fly moved in the window (as scored: max_velocity above 1);",
+      "max_velocity, the largest distance moved between two consecutive frames of the window, as a fraction of the width of",
+      "the region of interest (ROI, about 375 pixels), divided by the Velocity correction coefficient (0.0048 by default),",
+      "so without unit (sleepr's velocity: the time between frames cancels out, the 1 / ROI width stored with every distance is",
+      "not taken off, and the first frame of the window is not counted);",
+      "and sum_velocity, the distance moved in the window, as a fraction of the ROI width: the sum of the distances",
+      "between consecutive frames of all its frames, the first one from the last frame before the window (xy_dist_log10x1000",
+      "of the .db, 1000 x log10(1 / ROI width + distance), turned back into the distance; the time between frames is not used).",
+      "Frames masked after an interaction of the sleep depriver count as 0 in both.",
+      "In a window without frames (the fly was not tracked), moving is FALSE, max_velocity that of the window before",
+      "and sum_velocity empty. During an SD scored with its own parameters, the window carries the values of that scoring.",
+      "DAM data has no max_velocity nor sum_velocity."
     ),
     row = "One row per fly and window (Window length: 10 s by default)",
     from = "Load tab"
@@ -513,7 +525,8 @@ export_table <- function(name, data, y = NULL, fun = "mean", groups = character(
       keep(c("id", "t", y), c("id", "t", binned_column_name(y, fun)))
     },
     `bouts-one-per-row` = keep(c("id", "t", "duration"), c("id", "t", "bout_duration_s")),
-    `sleep-scored` = keep(c("id", "t", "asleep")),
+    # moving, max_velocity and sum_velocity: ethoscope data (since version 3.14.0; not in DAM data)
+    `sleep-scored` = keep(c("id", "t", "asleep", "moving", "max_velocity", "sum_velocity")),
     `raw-data` = keep(c("id", "t", "x", "y"), c("id", "t", "x_position", "y_position")),
     `sleep-summary` = {
       cols <- c("id", "day", "sleep_min_L", "sleep_min_D", "sleep_min", "data_min_L", "data_min_D")

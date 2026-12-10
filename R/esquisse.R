@@ -3,20 +3,82 @@
 #' @noRd
 CATEGORY_COLUMNS <- c("region_id", "datetime", "fly_count", "day")
 
+#' Other columns of whole numbers, also filtered with a list of the values present (since 3.14.0): the minutes used for
+#' P(Wake) and P(Doze) in each bin (see transition_probabilities) and the SD alignment of each fly (see
+#' align_sd_nights). The columns of the metadata with whole numbers only (e.g. reference_hour) are listed too. Unlike
+#' CATEGORY_COLUMNS, they are numbers again in the data that leaves the plot (see restore_columns), so the summaries
+#' and the downloads use them as before.
+#' @noRd
+WHOLE_NUMBER_COLUMNS <- c("n_inactive", "n_active", "sd_shift_days", "sd_nights_kept")
+
+#' Most values a list filter can have: datamods leaves out the filter of a category with 50 values or more (its
+#' drop_id(), for identifiers). A column of whole numbers with more values (e.g. n_inactive with bins of 50 min or more)
+#' keeps a slider, in steps of 1 (see coerce_columns).
+#' @noRd
+LIST_MAX_VALUES <- 49
+
+#' The columns to filter with a list because they hold whole numbers only (see WHOLE_NUMBER_COLUMNS)
+#'
+#' A column with any decimal value (e.g. start_sd and end_sd, in seconds with decimals) keeps its slider.
+#' @param data data.table
+#' @param meta_columns names of the columns of the metadata
+#' @return named character: the type of each column ("integer" or "double"), named by column
+#' @noRd
+whole_number_types <- function(data, meta_columns = character(0)) {
+  cols <- setdiff(intersect(c(WHOLE_NUMBER_COLUMNS, meta_columns), names(data)), c(CATEGORY_COLUMNS, "id", "t"))
+  whole <- vapply(cols, function(col) {
+    x <- data[[col]]
+    if (!class(x)[1] %in% c("integer", "numeric")) return(FALSE)
+    x <- x[!is.na(x)]
+    length(x) > 0 && all(is.finite(x)) && all(x == round(x))
+  }, logical(1))
+  cols <- cols[whole]
+  vapply(cols, function(col) typeof(data[[col]]), character(1))
+}
+
 #' Treat identifiers and the day as categories in the plots
 #'
 #' The levels are the values in increasing order (numeric for numbers, e.g. day 0, 1, 2, ..., 10), and missing values
 #' stay missing.
+#' @param whole columns of whole numbers to treat as categories too (see whole_number_types), if they have up to
+#' LIST_MAX_VALUES values. With more, they stay numbers, as doubles: datamods gives them a slider in steps of 1 (an
+#' integer column gets decimal steps, as its hasDecimals() takes every integer for a decimal number).
 #' @noRd
-coerce_columns <- function(data) {
-  for (col in intersect(CATEGORY_COLUMNS, names(data))) {
+coerce_columns <- function(data, whole = character(0)) {
+  for (col in intersect(c(CATEGORY_COLUMNS, whole), names(data))) {
     x <- data[[col]]
-    if (!is.factor(x)) data.table::set(data, j = col, value = factor(x, levels = sort(unique(x[!is.na(x)]))))
+    if (is.factor(x)) next
+    levels <- sort(unique(x[!is.na(x)]))
+    if (col %in% CATEGORY_COLUMNS || length(levels) <= LIST_MAX_VALUES) {
+      data.table::set(data, j = col, value = factor(x, levels = levels))
+    } else if (is.integer(x)) {
+      data.table::set(data, j = col, value = as.double(x))
+    }
   }
   # esquisse's filters cannot handle Inf (e.g. max_velocity when two frames share a timestamp)
   for (col in names(data)[sapply(data, is.double)]) {
     bad <- which(is.infinite(data[[col]]))
     if (length(bad) > 0) data.table::set(data, i = bad, j = col, value = NA_real_)
+  }
+  data
+}
+
+#' The columns of whole numbers made categories for the plots (see coerce_columns), numbers again
+#'
+#' The levels were made with as.character(), which gives back the same numbers.
+#' @param types the type of each column, named by column (see whole_number_types)
+#' @noRd
+restore_columns <- function(data, types) {
+  if (is.null(data) || length(types) == 0) return(data)
+  cols <- names(types)[names(types) %in% names(data)]
+  changed <- vapply(cols, function(col) is.factor(data[[col]]) || typeof(data[[col]]) != types[[col]], logical(1))
+  cols <- cols[changed]
+  if (length(cols) == 0) return(data)
+  data <- data.table::copy(data.table::as.data.table(data))
+  for (col in cols) {
+    x <- data[[col]]
+    value <- if (is.factor(x)) as.numeric(levels(x))[as.integer(x)] else as.numeric(x)
+    data.table::set(data, j = col, value = if (types[[col]] == "integer") as.integer(value) else value)
   }
   data
 }
@@ -31,11 +93,20 @@ esquisseModuleServer <- function(id, input_rv, ...) {
     function(input, output, session) {
 
       esquisse_rv <- dataset_rv()
+      # columns of whole numbers listed in the filters (see whole_number_types)
+      whole <- reactiveVal(character(0))
 
       observeEvent(input_rv$time, {
         data <- req(input_rv$data)
-        if (inherits(data, "behavr")) data <- behavr::rejoin(data)
-        set_dataset(esquisse_rv, coerce_columns(data.table::as.data.table(data)), input_rv$name)
+        meta_columns <- character(0)
+        if (inherits(data, "behavr")) {
+          meta_columns <- names(behavr::meta(data))
+          data <- behavr::rejoin(data)
+        }
+        data <- data.table::as.data.table(data)
+        types <- whole_number_types(data, meta_columns)
+        whole(types)
+        set_dataset(esquisse_rv, coerce_columns(data, names(types)), input_rv$name)
       })
 
       output_rv <- esquisse::esquisse_server(
@@ -46,11 +117,21 @@ esquisseModuleServer <- function(id, input_rv, ...) {
         ...
       )
 
+      # what the plot shows, with the columns of whole numbers as numbers again (see restore_columns): the summaries,
+      # the period analysis and the downloads get the same data as before 3.14.0
+      result <- dataset_rv()
+      observeEvent(output_rv$data, {
+        result$data <- restore_columns(output_rv$data, whole())
+        result$code_filters <- output_rv$code_filters
+      }, priority = 10)
       observeEvent(output_rv$time, {
         output_rv$name <- input_rv$name
-      }, ignoreInit = TRUE)
+        result$name <- input_rv$name
+        result$code_filters <- output_rv$code_filters
+        result$time <- output_rv$time
+      }, ignoreInit = TRUE, priority = 10)
 
-      output_rv
+      result
     }
   )
 }

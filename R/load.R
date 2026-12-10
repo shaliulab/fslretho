@@ -1,7 +1,7 @@
 #' Columns kept from the ethoscope data after scoring
 #' @noRd
 COLUMNS_TO_KEEP <- c(
-  "t", "x", "y", "max_velocity", "body_movement", "micromovement", "microbehavior", "interactions",
+  "t", "x", "y", "max_velocity", "sum_velocity", "body_movement", "micromovement", "microbehavior", "interactions",
   "beam_crosses", "moving", "asleep", "is_interpolated"
 )
 
