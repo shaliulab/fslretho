@@ -41,6 +41,8 @@ load_ethoscope_data <- function(metadata, params, progress_file = NULL) {
       params$FUN <- if (!all(after)) fun[!after]
     }
   }
+  # with intervals, load_ethoscope_sd combines them
+  if (is.null(params$intervals)) params$FUN <- combine_annotations(params$FUN)
   run <- function(metadata) do.call(load, c(
     list(
       metadata = metadata,
@@ -534,6 +536,7 @@ load_linked <- function(linked, monitor, params, sd_nights = NULL, progress_file
   data.table::setattr(dt, "fsl_scoring", scoring_settings(params))
   reasons <- attr(dt, "fsl_damaged")
   data.table::setattr(dt, "fsl_damaged", NULL)
+  missing <- missing_annotations_warning(params$FUN, dt)
   damaged <- damaged_files(linked, reasons)
   in_damaged <- fly_dbfile(linked) %in% names(reasons)
   left_out <- data.table::data.table(id = as.character(linked$id)[in_damaged], reason = unname(reasons[fly_dbfile(linked)[in_damaged]]))
@@ -545,13 +548,14 @@ load_linked <- function(linked, monitor, params, sd_nights = NULL, progress_file
     if (nrow(problems) > 0) {
       out$warnings <- paste0("Loaded as if it had no SD: ", paste0(basename(problems$dbfile), ", ", problems$problem, collapse = "; "), ".")
     }
+    out$warnings <- c(missing, out$warnings)
     return(out)
   }
   report_progress(progress_file, "Aligning the recordings on the SD", value = 1)
   dt <- align_sd_nights(dt, sd_nights)
   out$alignment <- attr(dt, "sd_alignment")
   out$lost <- attr(dt, "sd_lost")
-  out$warnings <- alignment_warnings(out$alignment)
+  out$warnings <- c(missing, alignment_warnings(out$alignment))
   if (nrow(dt) == 0) stop("no data is left after aligning the recordings on the SD")
   data.table::setattr(dt, "sd_alignment", NULL)
   data.table::setattr(dt, "sd_lost", NULL)

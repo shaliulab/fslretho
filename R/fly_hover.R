@@ -56,11 +56,12 @@ fly_bars <- function(s) {
              stringsAsFactors = FALSE)
 }
 
-#' Where each fly is in a plot of group_boxplot (the points drawn by geom_sina)
+#' Where each fly is in a plot of group_boxplot (the points drawn by geom_sina, or by geom_point in the groups it cannot
+#' spread)
 #'
-#' Built as when it is drawn (geom_sina has a fixed seed): the points of each group are matched with the flies of that
+#' Built as when it is drawn (both have a fixed seed): the points of each group are matched with the flies of that
 #' group in the order of their values (geom_sina moves the points up or down by less than 0.5 when all the values are
-#' whole numbers, which keeps that order).
+#' whole numbers, which keeps that order). The group of a point is the box it is drawn in (its x, rounded).
 #' @param gg plot made by group_boxplot
 #' @param s the data given to group_boxplot
 #' @param x its column on the X axis (NULL: all flies in one group)
@@ -68,15 +69,19 @@ fly_bars <- function(s) {
 fly_points <- function(gg, s, x) {
   none <- data.frame(id = character(0), x = numeric(0), y = numeric(0))
   s <- data.table::copy(data.table::as.data.table(s))[!is.na(value)]
-  k <- which(vapply(gg$layers, function(l) inherits(l$stat, "StatSina"), logical(1)))
+  k <- which(vapply(gg$layers, function(l) {
+    inherits(l$stat, "StatSina") || (inherits(l$geom, "GeomPoint") && inherits(l$position, "PositionJitter"))
+  }, logical(1)))
   if (nrow(s) == 0 || length(k) == 0) return(none)
-  k <- k[1]
   s[, group__ := if (is.null(x)) factor("all") else factor(as.character(get(x)))]
   b <- ggplot2::ggplot_build(gg)
-  points <- data.table::as.data.table(b$data[[k]])
-  # e.g. all the values the same: geom_sina draws nothing
-  if (nrow(points) == 0 || !all(c("x", "y", "group") %in% names(points))) return(none)
-  points <- points[, .(x = as.numeric(x), y = as.numeric(y), group)]
+  points <- data.table::rbindlist(lapply(k, function(i) {
+    p <- data.table::as.data.table(b$data[[i]])
+    if (nrow(p) == 0 || !all(c("x", "y") %in% names(p))) return(NULL)
+    p[, .(x = as.numeric(x), y = as.numeric(y))]
+  }))
+  if (nrow(points) == 0) return(none)
+  points[, group := as.integer(round(x))]
   s[, group := as.integer(group__)]
   out <- lapply(unique(s$group), function(g) {
     flies <- s[group == g][order(value)]

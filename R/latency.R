@@ -94,11 +94,21 @@ sleep_latency <- function(data, meta, kind = "first", shown = NULL, bin = 0) {
 group_boxplot <- function(s, x, ylab) {
   s <- data.table::copy(s)[!is.na(value)]
   s[, group__ := if (is.null(x)) factor(sprintf("All flies (%d)", .N)) else factor(as.character(get(x)))]
-  ggplot2::ggplot(s, ggplot2::aes(x = group__, y = value)) +
-    ggplot2::geom_boxplot(outlier.shape = NA, width = 0.5, fill = NA) +
+  # geom_sina cannot spread a group with one fly, or with all its values the same ("binwidth must be positive"), and then
+  # draws no point at all: those groups get plain points, spread sideways
+  s[, flat__ := data.table::uniqueN(value) < 2, by = group__]
+  gg <- ggplot2::ggplot(s, ggplot2::aes(x = group__, y = value)) +
+    ggplot2::geom_boxplot(outlier.shape = NA, width = 0.5, fill = NA)
+  if (any(!s$flat__)) {
     # narrow and scaled by width: with few flies per group, the default spread puts points off their group
-    ggforce::geom_sina(ggplot2::aes(colour = group__), size = 2.5, alpha = 0.8, show.legend = FALSE,
-                       maxwidth = 0.4, scale = "width", seed = 1) +
+    gg <- gg + ggforce::geom_sina(ggplot2::aes(colour = group__), data = s[flat__ == FALSE], size = 2.5, alpha = 0.8,
+                                  show.legend = FALSE, maxwidth = 0.4, scale = "width", seed = 1)
+  }
+  if (any(s$flat__)) {
+    gg <- gg + ggplot2::geom_point(ggplot2::aes(colour = group__), data = s[flat__ == TRUE], size = 2.5, alpha = 0.8,
+                                   show.legend = FALSE, position = ggplot2::position_jitter(width = 0.15, height = 0, seed = 1))
+  }
+  gg +
     ggplot2::labs(x = if (is.null(x)) NULL else x, y = ylab) +
     ggprism::theme_prism(base_size = 16)
 }

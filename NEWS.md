@@ -1,3 +1,10 @@
+fslretho 3.16.1
+---------------------------------------------------------------------
+
+* Fixed: loading with the sleep annotation and another annotation of the list ("distance annotation", "Microbehavior annotation") failed for every fly ("Could not load fly ...: invalid subscript type 'list'", then "none of the .db files could be read"). scopr gathers the parameters of the annotations in a way that only works when they all have the same number of them (the sleep annotation has 7, the distance one 1, the Microbehavior one 6). It was there since 3.0.0, with Compute movement columns on or off. The annotations are now given to scopr as one, each run with its own parameters and merged by fly and time, keeping every window of the sleep scoring (at any window length, with or without SD parameters). With one annotation (or the sleep and SD in-progress ones, the default) nothing changes and the cached scorings are used.
+* The Microbehavior annotation needs a `body_movement` column, which the .db files of the high-resolution ethoscopes do not have. With other annotations the flies now load without it, and the Load tab says why it is missing; alone, each file says so instead of sleepr's "data from ethoscope should have columns named t, body_movement!". Its windows are those of the scoring (they were always 10 s).
+* Fixed: "Computation failed in stat_sina(): binwidth must be positive" in One value per fly (Groups) and Sleep latency, when a group has a single fly or all its values the same: the points of the whole plot were missing. Those groups now get plain points, spread sideways, and the others are drawn as before.
+
 fslretho 3.16.0
 ---------------------------------------------------------------------
 

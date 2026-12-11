@@ -164,9 +164,23 @@ test_that("where each fly is drawn: its bar, or its point in the group plots", {
   expect_true(all(abs(m$x - ifelse(m$genotype == "mut", 1, 2)) <= 0.25))
   drawn <- data.table::as.data.table(ggplot2::ggplot_build(gg)$data[[2]])
   expect_equal(sort(points$x), sort(as.numeric(drawn$x)))
-  # a plot whose points cannot be drawn (all the values the same)
+  # groups geom_sina cannot spread (all the values the same, or one fly): plain points, without warnings (3.16.1)
   same <- data.table::copy(many)[, value := 5]
-  expect_equal(nrow(suppressWarnings(fly_points(group_boxplot(same, "genotype", "y"), same, "genotype"))), 0)
+  expect_warning(gs <- group_boxplot(same, "genotype", "y"), NA)
+  expect_warning(ps <- fly_points(gs, same, "genotype"), NA)
+  expect_setequal(ps$id, as.character(same$id))
+  expect_true(all(ps$y == 5))
+  ms <- merge(ps, same[, .(id = as.character(id), genotype)], by = "id")
+  expect_true(all(abs(ms$x - ifelse(ms$genotype == "mut", 1, 2)) <= 0.25))
+  # one group spread by geom_sina, the other with a single fly
+  mixed <- rbind(many[genotype == "wt"], data.table::data.table(id = factor("solo"), value = 40, genotype = "mut"))
+  expect_warning(gm <- group_boxplot(mixed, "genotype", "y"), NA)
+  expect_warning(pm <- fly_points(gm, mixed, "genotype"), NA)
+  expect_setequal(pm$id, as.character(mixed$id))
+  expect_true(abs(pm$x[pm$id == "solo"] - 1) <= 0.25 && pm$y[pm$id == "solo"] == 40)
+  # the colour of a group is the same whether it is spread or not
+  cols <- unique(data.table::rbindlist(lapply(ggplot2::ggplot_build(gm)$data[-1], function(d) d[, c("x", "colour")]))[, .(g = round(x), colour)])
+  expect_equal(nrow(cols), 2)
   # all flies in one group; a plot without points
   one <- fly_points(group_boxplot(many, NULL, "Sleep (min)"), many, NULL)
   expect_true(all(abs(one$x - 1) <= 0.25))

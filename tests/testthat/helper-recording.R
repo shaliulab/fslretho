@@ -1,5 +1,6 @@
 # A recording of two flies that can be scored: they move all day and, at night, 1 minute in 20
-write_recording <- function(result_dir, machine_id, machine_name, start, hours, sd = NULL) {
+# body_movement: with that column too (the high-resolution ethoscopes do not have it)
+write_recording <- function(result_dir, machine_id, machine_name, start, hours, sd = NULL, body_movement = FALSE) {
   dir <- file.path(result_dir, machine_id, machine_name, start)
   dir.create(dir, recursive = TRUE)
   date_time <- as.numeric(as.POSIXct(start, format = "%Y-%m-%d_%H-%M-%S", tz = "GMT"))
@@ -23,9 +24,11 @@ write_recording <- function(result_dir, machine_id, machine_name, start, hours, 
   zt <- ((date_time + t) / 3600 - 7) %% 24
   for (roi in 1:2) {
     moving <- (zt < 12 | floor(t / 60 + 7 * roi) %% 20 == 0) & t %% 10 < 5
-    RSQLite::dbWriteTable(con, paste0("ROI_", roi), data.frame(
+    frames <- data.frame(
       id = seq_along(t), t = round(t * 1000), x = 250 + ifelse(moving, 30 * (-1)^(seq_along(t)), 0), y = 25, w = 20, h = 10, phi = 0,
       xy_dist_log10x1000 = ifelse(moving, -1000, -4000), is_inferred = 0L, has_interacted = 0L
-    ))
+    )
+    if (body_movement) frames$body_movement <- ifelse(moving, 50L, 0L)
+    RSQLite::dbWriteTable(con, paste0("ROI_", roi), frames)
   }
 }

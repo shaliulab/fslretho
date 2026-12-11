@@ -128,7 +128,7 @@ load_ethoscope_sd <- function(metadata, ..., FUN = sleepr::sleep_annotation, tim
     args <- utils::modifyList(list(...), list(intervals = NULL))
     do.call(scopr::load_ethoscope, c(
       list(metadata = data.table::copy(metadata)), args,
-      list(FUN = if (!all(after)) FUN[!after], time_window_length = time_window_length,
+      list(FUN = if (!all(after)) combine_annotations(FUN[!after]), time_window_length = time_window_length,
            time_window_length_sd = time_window_length_sd, intervals = list(interval_sd = interval))
     ))
   }

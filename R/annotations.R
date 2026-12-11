@@ -138,6 +138,13 @@ microbehavior_annotation <- function(
 
   # browser()
 
+  # the high-resolution ethoscopes (xy_dist_log10x1000) do not record body_movement: say so, instead of sleepr's error
+  if (identical(motion_detector_FUN, minimal_micromovement_detector) && !"body_movement" %in% colnames(data)) {
+    stop(structure(class = c("fsl_annotation_unavailable", "error", "condition"), list(
+      message = "the Microbehavior annotation needs a body_movement column, which this .db file does not have", call = NULL
+    )))
+  }
+
   if(is.null(key(data)))
     return(wrapped(data))
   data[,
@@ -387,4 +394,81 @@ parse_sd_daterange <- function(dt) {
   meta <- meta[daterange]
   behavr::setmeta(dt, meta)
   dt
+}
+
+#' Parameters of an annotation function, as scopr reads them (its parameters attribute)
+#' @noRd
+annotation_parameters <- function(FUN) {
+  p <- attr(FUN, "parameters")
+  if (is.function(p)) as.character(p())
+}
+
+#' Several annotations as one function for scopr
+#'
+#' scopr (load_row) gathers the parameters of the annotations with sapply, which gives a list when they have different
+#' numbers of parameters (the sleep annotation has 7, the distance one 1, the Microbehavior one 6): then every fly
+#' failed with "invalid subscript type 'list'". The annotations are run here instead, each with its own parameters, and
+#' merged by id and t, as scopr (annotate_single_roi) does with a list of them, keeping every window of the first one. The
+#' Microbehavior windows are as long as those of the scoring (time_window_length), unless mm_window_length is given. An annotation that cannot be computed
+#' from the data of the file (fsl_annotation_unavailable: Microbehavior without body_movement) is left out, with a
+#' warning, if another one could; alone, its error stops the fly.
+#' @param FUN annotation function, or list of them (NULL: none)
+#' @return a function, or NULL
+#' @noRd
+combine_annotations <- function(FUN) {
+  if (is.null(FUN) || is.function(FUN)) return(FUN)
+  FUN <- unname(FUN)
+  if (length(FUN) == 0) return(NULL)
+  # one annotation: as before (a list of one, the same cache key)
+  if (length(FUN) == 1) return(FUN)
+  parameters <- lapply(FUN, annotation_parameters)
+  combined <- function(data, ...) {
+    args <- list(...)
+    # the Microbehavior windows (10 s by default) are those of the scoring, or the merge by t would lose windows
+    if (!"mm_window_length" %in% names(args) && "time_window_length" %in% names(args)) {
+      args$mm_window_length <- args$time_window_length
+    }
+    out <- vector("list", length(FUN))
+    unavailable <- character(0)
+    for (i in seq_along(FUN)) {
+      # the same arguments scopr (get_func_args) would give it
+      a <- if (is.null(parameters[[i]])) args else args[intersect(parameters[[i]], names(args))]
+      out[i] <- list(tryCatch(
+        do.call(FUN[[i]], c(a, list(data = data))),
+        fsl_annotation_unavailable = function(e) {
+          unavailable <<- c(unavailable, conditionMessage(e))
+          NULL
+        }
+      ))
+    }
+    out <- Filter(function(d) !is.null(d) && nrow(d) > 0, out)
+    if (length(unavailable) > 0) {
+      if (length(out) == 0) stop(unavailable[1], call. = FALSE)
+      warning(paste(unique(unavailable), collapse = "; "), call. = FALSE)
+    }
+    if (length(out) == 0) return(NULL)
+    Reduce(function(x, y) {
+      # every window of the first annotation (the sleep one) is kept
+      merge(x, y[, c("id", "t", setdiff(colnames(y), colnames(x))), with = FALSE], by = c("id", "t"), all.x = TRUE)
+    }, out)
+  }
+  attr(combined, "parameters") <- function(...) unique(unlist(parameters))
+  attr(combined, "variables") <- function() {
+    unique(unlist(lapply(FUN, function(f) if (is.function(attr(f, "variables"))) attr(f, "variables")())))
+  }
+  combined
+}
+
+#' Was an annotation selected but not computed? (the Microbehavior one on .db files without body_movement)
+#' @param FUN the annotations of the scoring parameters
+#' @param data the loaded behavr table
+#' @return character, a warning for the Load tab, or NULL
+#' @noRd
+missing_annotations_warning <- function(FUN, data) {
+  if (is.function(FUN)) FUN <- list(FUN)
+  micro <- vapply(FUN, identical, logical(1), microbehavior_annotation)
+  if (any(micro) && !"microbehavior" %in% names(data)) {
+    return("The Microbehavior annotation was not computed: it needs a body_movement column, which these .db files do not have (the high-resolution ethoscopes do not record it).")
+  }
+  NULL
 }
