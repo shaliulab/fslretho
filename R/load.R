@@ -29,6 +29,18 @@ load_ethoscope_data <- function(metadata, params, progress_file = NULL) {
 
   # with other parameters during the SD, every window is kept once: see load_ethoscope_sd
   load <- if (!is.null(params$intervals)) load_ethoscope_sd else scopr::load_ethoscope
+  # Without them, the annotations that need the metadata (the SD in-progress annotation, sd_on) are computed after the
+  # scoring, as load_ethoscope_sd does (3.15.1): scopr would merge them by time, and that annotation works in steps of
+  # 10 s, so with 5, 15, 25... s windows half of the windows were lost (or repeated)
+  sd_after <- FALSE
+  if (is.null(params$intervals) && !is.null(params$FUN)) {
+    fun <- if (is.function(params$FUN)) list(params$FUN) else params$FUN
+    after <- uses_meta(fun)
+    if (any(after)) {
+      sd_after <- TRUE
+      params$FUN <- if (!all(after)) fun[!after]
+    }
+  }
   run <- function(metadata) do.call(load, c(
     list(
       metadata = metadata,
@@ -63,6 +75,10 @@ load_ethoscope_data <- function(metadata, params, progress_file = NULL) {
     stop("none of the flies in the metadata have usable data")
   }
 
+  if (sd_after) {
+    dt <- parse_sd_daterange(dt)
+    dt[, sd_on := t > xmv(start_sd) & t < xmv(end_sd)]
+  }
   dt <- integrate_annotations(dt)
   # file_info is a list column; simplify it so the dataset can be saved
   dt <- behavr::simplify_behavr(dt, meta = TRUE)

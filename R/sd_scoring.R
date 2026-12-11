@@ -123,7 +123,7 @@ load_ethoscope_sd <- function(metadata, ..., FUN = sleepr::sleep_annotation, tim
   if (is.function(FUN)) FUN <- list(FUN)
   # The SD in-progress annotation is done here: scopr would merge it by time only, which repeats the windows scored
   # twice, and loses those that do not start at a multiple of 10 s
-  after <- vapply(FUN, function(f) is.function(attr(f, "use_meta")) && isTRUE(attr(f, "use_meta")()), logical(1))
+  after <- uses_meta(FUN)
   load <- function(metadata, interval) {
     args <- utils::modifyList(list(...), list(intervals = NULL))
     do.call(scopr::load_ethoscope, c(
@@ -159,6 +159,14 @@ load_ethoscope_sd <- function(metadata, ..., FUN = sleepr::sleep_annotation, tim
   dt
 }
 
+#' Which annotations need the metadata (the SD in-progress annotation): they are computed after the scoring
+#' @param FUN list of annotation functions
+#' @return logical, one per function
+#' @noRd
+uses_meta <- function(FUN) {
+  vapply(FUN, function(f) is.function(attr(f, "use_meta")) && isTRUE(attr(f, "use_meta")()), logical(1))
+}
+
 #' Were the flies loaded with the SD scored with its own parameters, with every window once?
 #' @noRd
 has_sd_scoring <- function(data) behavr::is.behavr(data) && "sd_scored" %in% names(behavr::meta(data))
@@ -169,12 +177,15 @@ has_double_sd_scoring <- function(data) {
   "interval" %in% names(data) && any(data$interval == "sd") && !has_sd_scoring(data)
 }
 
-#' May an ethoscope dataset (a saved session) lack windows, because it was scored with a window length that is not a multiple of 10 s?
+#' May an ethoscope dataset (a saved session) lack windows, because it was scored with a window length that is not a multiple
+#' of 10 s before 3.15.1?
 #'
-#' Until version 3.4.0 the window length could be 5, 15, 25... s. The SD in-progress annotation works in steps of 10 s, so
-#' only the windows that start at a multiple of 10 s were kept (repeated, with 5 s): data scored every 15 s looks as
-#' if it was every 30 s. The length is not in the session, but the windows lost leave a trace: the state (asleep) can only
-#' change in a window where the fly moves, or after it, unless that window is missing.
+#' Until version 3.4.0 the window length could be 5, 15, 25... s, and the SD in-progress annotation, merged by time and
+#' working in steps of 10 s, kept only the windows that start at a multiple of 10 s (repeated, with 5 s): data scored every
+#' 15 s looks as if it was every 30 s. Since 3.15.1 sd_on is computed after the scoring and every window is kept, so
+#' 5, 15, 25... s are offered again. The length is not in the session, but the windows lost leave a trace: the state
+#' (asleep) can only change in a window where the fly moves, or after it, unless that window is missing; the windows
+#' repeated have the same t. Complete data scored at any multiple of 5 s up to 60 s gives no warning.
 #' @noRd
 windows_incomplete <- function(data) {
   if (is.null(data) || !all(c("id", "t") %in% names(data)) || is_dam_dataset(data)) return(FALSE)
@@ -182,8 +193,9 @@ windows_incomplete <- function(data) {
   d <- d[, .(id = as.character(id), t, interval = if ("interval" %in% names(d)) interval else "default",
              asleep = if ("asleep" %in% names(d)) asleep else NA, moving = if ("moving" %in% names(d)) moving else NA)]
   d[, window := window_lengths(d)]
-  # 35, 45 and 55 s look like 70, 90 and 110 s, and the longest window is 60 s
-  if (any(d$window %% 10 != 0 | d$window > 60, na.rm = TRUE)) return(TRUE)
+  # repeated windows (5 s before 3.15.1); 35, 45 and 55 s look like 70, 90 and 110 s, and the longest window is 60 s
+  if (anyDuplicated(d, by = c("id", "interval", "t")) > 0) return(TRUE)
+  if (any(d$window %% 5 != 0 | d$window > 60, na.rm = TRUE)) return(TRUE)
   changes <- d[, .(changed = asleep[-1] != asleep[-.N] & diff(t) <= 1.5 * window[-.N], still = !moving[-1] & !moving[-.N]),
                by = .(id, interval)][changed == TRUE]
   # none in complete data, 10-20% of the changes in data without half of the windows

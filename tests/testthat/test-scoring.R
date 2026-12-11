@@ -33,10 +33,10 @@ test_that("the masking after an interaction is only passed when changed", {
   })
 })
 
-test_that("only window lengths that are multiples of 10 s can be chosen", {
+test_that("window lengths: multiples of 5 s from 5 to 60 s (3.15.1)", {
   for (suffix in c("", "_sd")) {
     slider <- as.character(scoringInputs(function(x) x, suffix))
     slider <- regmatches(slider, regexpr(sprintf('<input[^>]*id="time_window_length%s"[^>]*>', suffix), slider))
-    for (x in c('data-min="10"', 'data-max="60"', 'data-from="10"', 'data-step="10"')) expect_match(slider, x, fixed = TRUE)
+    for (x in c('data-min="5"', 'data-max="60"', 'data-from="10"', 'data-step="5"')) expect_match(slider, x, fixed = TRUE)
   }
 })

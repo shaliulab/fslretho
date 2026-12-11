@@ -23,8 +23,9 @@ scoringInputs <- function(ns, suffix = "") {
     ),
     sliderInput(
       id("time_window_length"), label = "Window length (s)",
-      # only multiples of 10 s: see windows_incomplete
-      min = 1, max = 60, value = 10, step = 1, width = "100%"
+      # multiples of 5 s (3.15.1): the SD in-progress annotation is computed after the scoring, so any length keeps all its
+      # windows (see load_ethoscope_data); shorter windows would often have no frame (about 2 frames per second)
+      min = 5, max = 60, value = 10, step = 5, width = "100%"
     ),
     numericInput(
       id("masking_duration"), label = "Ignore movement after an interaction (s)",

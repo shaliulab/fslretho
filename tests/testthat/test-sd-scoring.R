@@ -217,20 +217,31 @@ test_that("the window lengths offered lose no windows, and sessions with the oth
                                                time_window_length_sd = sd, intervals = list(interval_sd = "SD")))
     suppressWarnings(load_dataset(metadata, "local", "", result_dir, "", params)$data)
   }
-  for (w in seq(10, 60, by = 10)) {
+  # every multiple of 5 s (3.15.1: 5, 15, 25... s lost or repeated half of the windows without SD parameters before)
+  for (w in seq(5, 60, by = 5)) {
     out <- load(w)
+    expect_equal(anyDuplicated(data.table::as.data.table(out), by = c("id", "t")), 0L)
+    expect_true("sd_on" %in% names(out))
     for (fly in as.character(behavr::meta(out)$id)) expect_tiled(out[id == fly], c(w, w))
     expect_false(windows_incomplete(out))
     out <- load(10, w)
     for (fly in as.character(behavr::meta(out)$id)) expect_tiled(out[id == fly], c(10, w))
     expect_false(windows_incomplete(out))
   }
-  # every 70 s
-  expect_true(windows_incomplete(load(35)))
+  # 35 s: complete since 3.15.1; data that looks like 70 s windows (35 s before 3.15.1) is not
+  expect_false(windows_incomplete(load(35)))
   # scored every 10 s, without half of the windows: it looks as if it was every 20 s
   d <- suppressMessages(sleepr::sleep_annotation(behavr::toy_ethoscope_data(seed = 2, duration = behavr::days(2)), time_window_length = 10))
   expect_false(windows_incomplete(d))
   expect_true(windows_incomplete(d[t %% 20 == 0]))
+  # 5 s windows repeated on a 10 s grid, as before 3.15.1
+  d5 <- suppressMessages(sleepr::sleep_annotation(behavr::toy_ethoscope_data(seed = 2, duration = behavr::days(2)), time_window_length = 5))
+  expect_false(windows_incomplete(d5))
+  expect_true(windows_incomplete(d5[, .(id, t = floor(t / 10) * 10, asleep, moving)]))
+  # windows longer than 60 s (35 s before 3.15.1 looked like 70 s)
+  expect_true(windows_incomplete(d[t %% 70 == 0]))
+  d15 <- suppressMessages(sleepr::sleep_annotation(behavr::toy_ethoscope_data(seed = 2, duration = behavr::days(2)), time_window_length = 15))
+  expect_false(windows_incomplete(d15))
   expect_false(windows_incomplete(NULL))
   expect_false(windows_incomplete(d[, .(id, t)]))
 })

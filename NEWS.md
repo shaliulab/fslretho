@@ -1,3 +1,10 @@
+fslretho 3.15.1
+---------------------------------------------------------------------
+
+* Window length (Scoring parameters, default and SD): multiples of 5 s from 5 to 60 s (10 s by default, as before); only multiples of 10 s could be chosen since 3.4.0.
+* Fixed: without SD parameters, a window length that is not a multiple of 10 s lost or repeated windows, because the SD in-progress annotation (`sd_on`) was merged by time in steps of 10 s: for OR88 fly 01, 15 s gave one row every 30 s (8350 rows instead of 16700) and 5 s or less repeated each time. `sd_on` is now computed after the scoring, as it already was with SD parameters: every window is kept once, at any length (5, 15, 25 s: one row per window, spaced by the window). With 10 s the data is the same as in 3.15.0. The flies are scored once more the first time they are loaded (the cache files of 3.15.0 are kept, not used).
+* A session saved with windows lost or repeated in this way still gets the warning when it is opened; complete data scored at 5, 15, 25... s does not.
+
 fslretho 3.15.0
 ---------------------------------------------------------------------
 

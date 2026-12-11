@@ -198,7 +198,7 @@ sessionsServer <- function(id, loaded, user = reactive(NULL), restore_selection 
           if (windows_incomplete(d$data)) {
             showNotification(
               paste("The windows of this session may be incomplete: it seems to be scored with a window length that is not a multiple",
-                    "of 10 s, and then versions before 3.5.0 lost half of the windows. Load the flies again in the Load tab."),
+                    "of 10 s by a version that lost or repeated half of the windows then (before 3.15.1). Load the flies again in the Load tab."),
               type = "warning", duration = NULL
             )
           }
