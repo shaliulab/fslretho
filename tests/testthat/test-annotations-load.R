@@ -64,6 +64,10 @@ for (body in c(FALSE, TRUE)) {
           expect_true(all(c("sum_movement", "micromovement") %in% names(d)), info = label)
           expect_true(mean(!is.na(d$sum_movement)) > 0.95, info = label)
           expect_length(out$warnings[grepl("Microbehavior", out$warnings)], 0)
+          # summarised in the bins too, so it can be plotted (Sleep tab)
+          binned <- plain_dt(bin_dataset(out$data, 30, mean))
+          expect_true("sum_movement" %in% names(binned), info = label)
+          expect_true(all(binned$sum_movement >= 0, na.rm = TRUE) && any(binned$sum_movement > 0, na.rm = TRUE), info = label)
         }
         if (a == "Microbehavior annotation") {
           if (body) {
