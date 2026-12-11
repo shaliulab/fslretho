@@ -1242,7 +1242,7 @@ html[data-theme="dark"] .fsl-help-tip { color: var(--fsl-link); }
 html[data-theme="dark"] .fsl-help-tip:focus { outline-color: var(--fsl-link); }
 
 /* 3.16.0: the Logs button (admins) and the log viewer */
-.fsl-logs-button { margin-top: 8px; }
+.fsl-logs-button { margin-top: 0; vertical-align: top; }  /* aligned with the other buttons of the top bar (.fsl-header-item pads them) */
 .fsl-logs-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .fsl-logs-controls .checkbox { margin: 0; }
 .fsl-logs pre { max-height: 60vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 12px; }
