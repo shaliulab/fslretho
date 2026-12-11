@@ -56,8 +56,10 @@ read_roi_map <- function(dbfile) {
 #' @param file extracted snapshot, named <id>_<t in ms>.jpg; the date banner is above the frame
 #' @param show "all"; "sd" to black out the ROIs that are not manipulated by the stimulator; "no_sd" to
 #' black out the manipulated ones
+#' @param flies flies at the time of the snapshot (see flies_at), drawn as circles; NULL: none (Show flies off)
+#' @param tips NULL, or what the tooltip of each fly says (see fly_snapshot_tip; Show metadata on hover)
 #' @noRd
-snapshot_with_rois <- function(file, roi_map, stimulation, show = "all") {
+snapshot_with_rois <- function(file, roi_map, stimulation, show = "all", flies = NULL, tips = NULL) {
   dims <- jpeg_size(file)
   banner <- max(0, dims[2] - stimulation$frame_height)
   t_ms <- as.numeric(strsplit(tools::file_path_sans_ext(basename(file)), "_")[[1]][2])
@@ -77,15 +79,22 @@ snapshot_with_rois <- function(file, roi_map, stimulation, show = "all") {
     )
   })
   image <- paste0("data:image/jpeg;base64,", jsonlite::base64_enc(readBin(file, "raw", file.info(file)$size)))
+  # the flies of the ROIs blacked out are not drawn either
+  circles <- NULL
+  if (!is.null(flies) && nrow(flies) > 0) {
+    shown <- if (show == "sd") flies$roi %in% stimulation$rois else if (show == "no_sd") !flies$roi %in% stimulation$rois else rep(TRUE, nrow(flies))
+    circles <- fly_circles(flies[shown], banner, if (!is.null(tips)) tips[shown])
+  }
 
   tagList(
     div(
-      style = "position: relative;",
+      class = "fsl-shot-frame", style = "position: relative;",
       tags$img(src = image, style = "width: 100%; display: block;"),
       tags$svg(
         xmlns = "http://www.w3.org/2000/svg", viewBox = sprintf("0 0 %d %d", dims[1], dims[2]),
         style = "position: absolute; top: 0; left: 0; width: 100%; height: 100%;",
-        rects
+        rects,
+        circles
       )
     ),
     tags$p(
@@ -325,9 +334,26 @@ snapshotViewerUI <- function(id) {
           radioButtons(ns("show_rois"), "Show", inline = TRUE, choices = c(
             "All flies" = "all", "Only flies under SD" = "sd", "Only flies not under SD" = "no_sd"
           )),
+          # 3.17.0: the flies tracked at the time of the snapshot, and their metadata on hover
+          div(
+            class = "fsl-shot-switches",
+            shinyWidgets::materialSwitch(ns("show_flies"), label = "Show flies", value = FALSE, status = "primary", right = TRUE),
+            shinyWidgets::materialSwitch(ns("show_metadata"), label = "Show metadata on hover", value = FALSE,
+                                         status = "primary", right = TRUE),
+            tags$span(
+              class = "fsl-help-tip", icon("question-circle"), tabindex = "0",
+              title = paste(
+                "Show flies: a circle around each fly tracked at the time of the snapshot (the row of its ROI with that exact time),",
+                "labelled with its ROI. An ROI without a row at that time gets no circle.",
+                "Show metadata on hover (with Show flies on): the metadata of the loaded fly of the ROI hovered, its position and time;",
+                "\"not loaded\" if no fly of that ROI is loaded."
+              )
+            )
+          ),
           uiOutput(ns("index_ui")),
           uiOutput(ns("snapshot")),
-          helpText("ROIs are drawn in white; the ROIs manipulated by the stimulator turn blue while the SD schedule is active.")
+          helpText("ROIs are drawn in white; the ROIs manipulated by the stimulator turn blue while the SD schedule is active.",
+                   "With Show flies, the flies tracked at the time of the snapshot are circled in orange, with their ROI number.")
         )
       )
     )
@@ -446,9 +472,33 @@ snapshotViewerServer <- function(id, input_rv, request = reactiveVal(NULL)) {
                     width = "100%", animate = animationOptions(interval = 1000))
       })
 
+      # 3.17.0: positions looked up in the background for all the extracted snapshots when they are 1/60 Hz or slower,
+      # otherwise only for the snapshot shown (see SNAPSHOT_PRELOAD_MIN_INTERVAL)
+      preloaded <- reactiveVal(0)
+      observeEvent(list(extracted(), isTRUE(input$show_flies)), {
+        files <- extracted()
+        if (!isTRUE(input$show_flies) || length(files) < 2 || !can_preload_flies(blocks())) return()
+        in_background("preload_snapshot_flies", list(dbfile = input$dbfile, files = files),
+                      context = sprintf("finding the flies of %d snapshots", length(files)),
+                      on_done = function(n) preloaded(preloaded() + 1))
+      }, ignoreInit = TRUE)
+
       output$snapshot <- renderUI({
         files <- req(extracted())
-        snapshot_with_rois(files[min(req(input$index), length(files))], roi_map(), stimulation(), input$show_rois %||% "all")
+        file <- files[min(req(input$index), length(files))]
+        flies <- tips <- NULL
+        if (isTRUE(input$show_flies)) {
+          flies <- safely(context = "finding the flies of the snapshot",
+                          cached_flies_at(input$dbfile, snapshot_file_t(file), roi_map()))
+          if (!is.null(flies) && isTRUE(input$show_metadata)) {
+            meta <- if (!is.null(input_rv$data)) behavr::meta(input_rv$data)
+            rm <- roi_map()
+            tips <- lapply(seq_len(nrow(flies)), function(i) {
+              fly_snapshot_tip(meta, input$dbfile, flies[i], stimulation()$start, rm[roi_value == flies$roi[i], w][1])
+            })
+          }
+        }
+        snapshot_with_rois(file, roi_map(), stimulation(), input$show_rois %||% "all", flies, tips)
       })
 
       output$video <- downloadHandler(

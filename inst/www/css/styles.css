@@ -1296,3 +1296,18 @@ html[data-theme="dark"] .fsl-plot-menu-hint {
 
 /* 3.16.2: the annotations are fixed (sleep and SD in-progress) */
 .fsl-annotations-fixed { margin: 0 0 10px; opacity: 0.8; }
+
+/* 3.17.0: snapshot viewer, the flies (Show flies) and their metadata on hover */
+.fsl-shot-switches { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; margin: 4px 0 8px; }
+.fsl-shot-switches .material-switch { margin: 0; }
+.fsl-shot-circle { fill: none; stroke: #ff7f0e; stroke-width: 2.5; }
+.fsl-shot-label { fill: #ff7f0e; font-size: 16px; font-weight: bold; paint-order: stroke; stroke: rgba(0, 0, 0, 0.7); stroke-width: 3px; }
+.fsl-shot-fly[data-tip] { cursor: help; }
+.fsl-shot-fly[data-tip] .fsl-shot-circle { pointer-events: all; fill: rgba(255, 127, 14, 0.001); }
+.fsl-shot-fly.fsl-shot-hovered .fsl-shot-circle { stroke: #ffd700; stroke-width: 4; }
+.fsl-shot-tip { max-width: none; font-size: 12px; line-height: 1.35; }
+.fsl-shot-tip > div > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px; }
+.fsl-shot-tip-head > div { max-width: 420px !important; }
+.fsl-shot-tip-meta { margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(128, 128, 128, 0.5); }
+.fsl-shot-tip-cols { column-count: 2; column-gap: 16px; }
+.fsl-shot-tip-cols > div { break-inside: avoid; }

@@ -322,7 +322,20 @@ help_plots <- function() {
       list("Recording", "One of the .db files of the loaded dataset. The table shows how many snapshots it has and when they were taken."),
       list("Snapshots to extract", "Long recordings are grouped in 10 minute blocks. All snapshots selects everything; SD only selects the snapshots taken during the SD (with one block before and after)."),
       list("Extract and show", "Extracts the selected snapshots with their date and time, and shows them. Use the slider (or its play button) to go through them. Snapshots already extracted are reused."),
-      list("Make .mp4 video", "Downloads a video of the selected snapshots at the chosen frames per second.")
+      list("Make .mp4 video", "Downloads a video of the selected snapshots at the chosen frames per second."),
+      list("Show flies", paste(
+        "Off by default. Draws an orange circle, labelled with the ROI number, around each fly tracked at the time of the snapshot:",
+        "the row of its ROI whose time is exactly that of the snapshot (the snapshot is a tracked frame; in the recordings checked",
+        "almost every ROI has one). An ROI without such a row gets no circle. The position is x and y of the .db file, pixels",
+        "from the corner of the ROI (x + ROI x, y + ROI y in the frame). The .db file is only read; the positions found are kept",
+        "in the cache folder of the snapshots. Snapshots taken every minute or less often: the positions of all the extracted",
+        "snapshots are looked up at once, in the background; more frequent snapshots: only that of the snapshot shown."
+      )),
+      list("Show metadata on hover", paste(
+        "Off by default; works with Show flies on. Hovering a circle shows the metadata of the loaded fly of that ROI (all its",
+        "columns: id, region_id, genotype...), its position (in the frame, and in the ROI as in the data) and the time of the",
+        "snapshot. An ROI whose fly is not loaded says \"not loaded\"."
+      ))
     )),
     tags$h4("Raw tab"),
     tags$p("Shows the position of one fly in the tube (x along the tube, y across), at full resolution, next to its sleep and the SD interactions. Use it to check whether the scoring makes sense."),
