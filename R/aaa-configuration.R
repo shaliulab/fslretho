@@ -36,6 +36,9 @@ FSLRethoConfiguration <- R6::R6Class(classname = "FSLREthoConfiguration", public
     # metadata sheets kept on the server (.csv files), that the users listed (usernames, or "*" for every
     # signed-in user) can select flies from (see library.R). Empty path: no library
     content$metadata_library <- list(path = "", users = character(0))
+    # admins (usernames) see the logs of the app (see admin_logs). Not set: the users named in metadata_library$users
+    # (since 3.16.0). The log files are those of admin_logs$path (shiny-server's)
+    content$admin_logs <- list(path = "/var/log/shiny-server")
     content$binaries <- list('python' = system("which python3", intern = TRUE))
     content$dependencies <- list("ethoscope_imager" = "/opt/ethoscope-imager/imager.py")
 

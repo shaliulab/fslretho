@@ -101,6 +101,8 @@ DOWNLOAD_DETAILS <- list(
       "the window where the fly reaches the other side of that band, once, also if it started in the window before;",
       "going into the band and back is not a crossing, nor a crossing reached in a frame masked after an interaction.",
       "max_distance, sum_distance and midline_crosses are empty in a window without frames.",
+      "max_distance, sum_distance, n_points and midline_crosses are there only when Compute movement columns",
+      "(Load tab) is on; moving and max_velocity always are.",
       "DAM data has none of max_velocity, max_distance, sum_distance, n_points and midline_crosses."
     ),
     row = "One row per fly and window (Window length: 10 s by default)",

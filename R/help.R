@@ -147,12 +147,21 @@ help_scoring <- function() {
       "which does not move the tube, so all the movement of the fly counts."
     ),
     tags$p(
-      tags$i("Midline margin for midline crosses"), " (default 0.02 of the ROI width, about 7 pixels or 1.3 mm, half a fly): ",
+      tags$i("Midline margin for midline crosses"), " (default 0.02 of the ROI width, about 7 pixels or 1.3 mm, half a fly; ",
+      "from 0 to 0.49; shown only when ", tags$i("Compute movement columns"), " of the Load tab is on, see below): ",
       tags$code("midline_crosses"), " of the Sleep (scored) download counts a crossing of the middle of the tube only when the ",
       "fly gets more than this past the middle, on the other side, so that tracking jitter around the middle does not count. ",
       "In OR88 (61 flies), median crossings per fly and day: 1070 with 0, 1048 with 0.005, 1029 with 0.01, 1027 with 0.02, ",
       "1022 with 0.04, 1014 with 0.06. It applies to the whole recording, SD included, and does not change the sleep scoring. ",
-      "It is not used by DAM data."
+      "It is not used by DAM data. Changing it scores the flies again (each margin has its own cache), and a session keeps it."
+    ),
+    tags$p(
+      tags$i("Compute movement columns"), " (switch of the Load tab, off by default): with it on, the flies are scored with ",
+      tags$code("max_distance"), ", ", tags$code("sum_distance"), ", ", tags$code("n_points"), " and ", tags$code("midline_crosses"),
+      " (see the Sleep (scored) download), and the Sleep analysis plot, its filters, One value per fly and the downloads offer them. ",
+      "Off, they are not computed (loading is lighter and the cache smaller) and nowhere in the app; ", tags$code("moving"),
+      " and ", tags$code("max_velocity"), " are always there. Turning it on or off scores the loaded flies again. ",
+      "A session saved with it on opens with it on (and with its midline margin), and reload uses the switch as it is."
     ),
     tags$h4("DAM monitors"),
     tags$p(
@@ -291,6 +300,15 @@ help_plots <- function() {
       "in steps of 1. Columns with decimals (", tags$code("start_sd"), ", ", tags$code("end_sd"), ", the measures) keep their slider. ",
       "In the plot builder these lists are categories (one colour per value); the summaries and the downloads use them as numbers."
     ),
+    tags$p(
+      tags$b("Data of a plot"), ": right-click a plot and choose ", tags$i("Download data (CSV)"), " to get what it shows, one row ",
+      "per point or group, with the filters, time window and summary of the plot: the first plot of the Sleep and of the Bout ",
+      "analysis tabs (with t on the X axis: per group and bin, t in hours as plotted and in seconds, the mean, sd, sem and number of ",
+      "flies of the variable on Y, in the unit of its axis, and the metadata columns used as colour, fill, group, facet or filter), ",
+      "One value per fly and Groups of both tabs, and Sleep latency (one row per fly with its value, and for groups their n, mean, ",
+      "sd and sem). The file is named after the plot, the variable and the date. To get the menu of the browser instead (copy or ",
+      "save the image), hold Shift while right-clicking."
+    ),
     tags$p(tags$b("Premade"), " shows the sleep and SD interactions of every fly, without any configuration."),
     tags$h4("Snapshot viewer"),
     tags$p(
@@ -357,14 +375,15 @@ help_other <- function() {
         "side known, so tracking jitter around the middle and going into the band and back do not count. The crossing is",
         "counted in the window where the fly reaches the far edge of the band, once, also when it started in the window",
         "before; a crossing reached in a frame masked after an interaction (the sleep depriver moved the tube) is not",
-        "counted. With d = 0 every change of side counts, as beam_crosses of sleepr. The card of the Download datasets tab",
-        "says exactly how they are computed."
+        "counted. With d = 0 every change of side counts, as beam_crosses of sleepr. max_distance, sum_distance, n_points",
+        "and midline_crosses are there only when Compute movement columns (Load tab) is on. The card of the Download",
+        "datasets tab says exactly how they are computed."
       )),
       list("Sleep (binned)", paste(
         "The bins of the Sleep analysis plot, with its filters: the plotted variable first, then the interval (default / sd),",
         "then asleep, sleep_minutes (minutes asleep in the bin), P(Wake) and P(Doze) with the minutes they are computed on",
         "(n_inactive, n_active), interactions, moving, activity, max_velocity, is_interpolated (windows without data,",
-        "filled in) and sd_on, those in the data. For ethoscope data scored with 3.15.0 or later, also the totals of the",
+        "filled in) and sd_on, those in the data. For ethoscope data loaded with Compute movement columns on, also the totals of the",
         "bin: sum_distance (distance moved, in ROI widths), n_points (frames) and midline_crosses (crossings), and",
         "max_distance (the largest step between two frames in the bin, in ROI widths). These four keep their name and are",
         "summed (max_distance: the largest) whatever the summary function chosen, which applies to the other variables",
@@ -432,6 +451,14 @@ help_other <- function() {
       "the flies of the other sheets. Save selection keeps the sheets and filters to use them again; a session saved from ",
       "a selection keeps it too, so opening the session brings the selection back, and Link & load includes the flies added ",
       "to the sheets since."
+    ),
+    tags$h4("Errors and logs"),
+    tags$p(
+      "When something goes wrong the app says what it was doing, and gives an error id (e.g. E-104233-9f2c) when the ",
+      "message cannot be shown; a plot that cannot be drawn says so in its place, with its error id. Give that id to the ",
+      "administrator. Administrators (the users with access to the metadata library, unless the configuration lists ",
+      "others under admins) see a Logs button in the top bar: the end of the log of the server, with a filter (e.g. the ",
+      "error id), errors only, refresh and a download of the whole log. Other users do not see it."
     ),
     tags$h4("Other tabs"),
     tags$p(tags$b("Reproducibility script"), " gives an R script that repeats the analysis outside the app. ",

@@ -1225,3 +1225,71 @@ html[data-theme="dark"] .fsl-logo[alt="VIB"] {
   margin-left: 0.5em;
   font-weight: normal;
 }
+
+/* 3.16.0: the switch of the movement columns (Load tab) and the help icons with a tooltip next to a setting */
+.fsl-movement-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+.fsl-movement-switch .form-group { margin-bottom: 0; }
+.fsl-label-tip { position: relative; }
+.fsl-label-tip .fsl-help-tip { position: absolute; top: 0; right: 0; }
+.fsl-help-tip { color: #3c8dbc; cursor: help; }
+.fsl-help-tip:focus { outline: 2px solid #3c8dbc; outline-offset: 2px; border-radius: 50%; }
+html[data-theme="dark"] .fsl-help-tip { color: var(--fsl-link); }
+html[data-theme="dark"] .fsl-help-tip:focus { outline-color: var(--fsl-link); }
+
+/* 3.16.0: the Logs button (admins) and the log viewer */
+.fsl-logs-button { margin-top: 8px; }
+.fsl-logs-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.fsl-logs-controls .checkbox { margin: 0; }
+.fsl-logs pre { max-height: 60vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 12px; }
+html[data-theme="dark"] .fsl-logs pre { background: var(--fsl-surface-2); color: var(--fsl-text); border-color: var(--fsl-border); }
+
+/* right-click menu of the plots (Download data (CSV), see plot_data.R) */
+.fsl-plot-menu {
+  position: fixed;
+  z-index: 3000;
+  min-width: 200px;
+  padding: 4px 0;
+  background: #fff;
+  color: #333;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  font-size: 14px;
+}
+.fsl-plot-menu-item {
+  display: block;
+  width: 100%;
+  padding: 6px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.fsl-plot-menu-item:hover, .fsl-plot-menu-item:focus {
+  background: #3c8dbc;
+  color: #fff;
+  outline: none;
+}
+.fsl-plot-menu-hint {
+  padding: 4px 14px 2px;
+  font-size: 12px;
+  color: #777;
+}
+html[data-theme="dark"] .fsl-plot-menu {
+  background: var(--fsl-surface-2);
+  color: var(--fsl-text);
+  border-color: var(--fsl-border);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+}
+html[data-theme="dark"] .fsl-plot-menu-item:hover, html[data-theme="dark"] .fsl-plot-menu-item:focus {
+  background: var(--fsl-link);
+  color: var(--fsl-surface-2);
+}
+html[data-theme="dark"] .fsl-plot-menu-hint {
+  color: var(--fsl-muted, #aaa);
+}

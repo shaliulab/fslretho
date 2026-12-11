@@ -73,6 +73,8 @@ get_header <- function() {
             uiOutput("account_name", inline = TRUE)),
     tags$li(class = "dropdown fsl-header-item", actionButton("reload", "", icon = icon("redo"), title = "Reload: nothing to reload yet (upload a metadata file, use my metadata library or open a session)")),
     tags$li(class = "dropdown fsl-header-item", theme_toggle()),
+    # only for the admins (see admin_logs)
+    tags$li(class = "dropdown fsl-header-item fsl-logs-item", logsUI("logs")),
     tags$li(class = "dropdown fsl-header-item", div(class = "fsl-dataset-name", textOutput("dataset_name", inline = TRUE))),
     tags$li(class = "dropdown fsl-header-item fsl-version", version_label())
   )

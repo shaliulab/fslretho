@@ -332,6 +332,7 @@ flySummaryUI <- function(id, note = NULL) {
       column(3, uiOutput(ns("fill_ui")))
     ),
     plotOutput(ns("plot"), height = "400px"),
+    plot_data_link(ns("plot"), ns("plot_data")),
     window_output(ns("window")),
     helpText("Computed on the data shown in the plot above (with its filters). Flies are sorted by date, machine and ROI: hover a bar to see which fly it is (it is outlined in the other plots of the tab too).", note)
   ),
@@ -339,6 +340,7 @@ flySummaryUI <- function(id, note = NULL) {
     width = NULL, title = "Groups",
     fluidRow(column(4, uiOutput(ns("group_ui")))),
     plotOutput(ns("groups"), height = "450px"),
+    plot_data_link(ns("groups"), ns("groups_data")),
     window_output(ns("groups_window")),
     helpText("One point per fly: the variable on the Y axis of the first plot, over the period chosen above, grouped by the variable on the X axis. Hover a point to see which fly it is.")
   ))
@@ -466,6 +468,29 @@ flySummaryServer <- function(id, plot_rv, meta_rv, vars, plot_y = reactive(NULL)
         send_fly_layout(session, "groups", tab, "point", fly_points(gg, s, x), fly_tips(s, label, x, extra = extra_tip))
         gg
       })
+
+      # right-click > Download data (CSV), see plot_data
+      output$plot_data <- downloadHandler(
+        filename = function() plot_data_filename(paste0(tab, "-per-fly"), input$var),
+        content = function(file) {
+          s <- req(summary())
+          fill <- if (isTruthy(input$fill) && input$fill %in% names(s)) input$fill else NULL
+          data.table::fwrite(fly_values_shown(s, input$var, NA, fill, summary_label(input$var, input$period),
+                                              plot_rv$code_filters), file)
+        }
+      )
+      # the link is hidden: its href must be set anyway
+      outputOptions(output, "plot_data", suspendWhenHidden = FALSE)
+      output$groups_data <- downloadHandler(
+        filename = function() plot_data_filename(paste0(tab, "-groups"), group_var()),
+        content = function(file) {
+          s <- req(group_values())
+          data.table::fwrite(fly_values_shown(s, group_var(), req(input$group), NULL,
+                                              summary_label(group_var(), input$period), plot_rv$code_filters), file)
+        }
+      )
+      # the link is hidden: its href must be set anyway
+      outputOptions(output, "groups_data", suspendWhenHidden = FALSE)
 
       output_rv
     }

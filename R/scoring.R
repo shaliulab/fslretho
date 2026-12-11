@@ -36,6 +36,10 @@ scoringInputs <- function(ns, suffix = "") {
   )
 }
 
+#' Largest midline margin that can be chosen: the band around the middle must leave room on both sides (below 0.5)
+#' @noRd
+MIDLINE_MARGIN_MAX <- 0.49
+
 #' Seconds of movement ignored after an interaction by sleepr's motion detector (masking_duration)
 #' @noRd
 DEFAULT_MASKING_DURATION <- 6
@@ -55,17 +59,28 @@ scoringParamsUI <- function(id) {
         multiple = TRUE, width = "100%"
       ),
       checkboxInput(ns("curate"), label = "Discard windows with too little tracking data (curate)", value = TRUE),
-      numericInput(
-        ns("midline_margin"), label = "Midline margin for midline crosses (fraction of the ROI width)",
-        value = DEFAULT_MIDLINE_MARGIN, min = 0, max = 0.2, step = 0.005, width = "100%"
-      ),
-      helpText(
-        title = paste(
-          "A crossing counts once the fly is beyond the band on the other side;",
-          "moving into the band and back is tracking jitter, not a crossing."
+      # only with the movement columns (switch of the Load tab), which midline_crosses is one of
+      conditionalPanel(
+        condition = "input['loadData-movement_columns']",
+        div(
+          class = "fsl-label-tip",
+          numericInput(
+            ns("midline_margin"), label = "Midline margin for midline crosses (fraction of the ROI width)",
+            value = DEFAULT_MIDLINE_MARGIN, min = 0, max = MIDLINE_MARGIN_MAX, step = 0.005, width = "100%"
+          ),
+          tags$span(
+            class = "fsl-help-tip", icon("question-circle"), tabindex = "0",
+            title = paste(
+              "midline_crosses counts a crossing once the fly is more than this margin past the middle of the tube, on the",
+              "other side; going into the band around the middle and back is tracking jitter, not a crossing.",
+              sprintf("From 0 to %s of the ROI width; %s by default (about 7 pixels, half a fly).", MIDLINE_MARGIN_MAX,
+                      DEFAULT_MIDLINE_MARGIN),
+              "0 counts every change of side (as beam_crosses). It also applies during SD. Changing it scores the loaded",
+              "flies again."
+            )
+          )
         ),
-        "midline_crosses (Sleep (scored) download): the fly must go this far past the middle of the tube for a crossing",
-        "to count (0.02 = about 7 pixels; 0 counts every change of side). It also applies during SD."
+        helpText("midline_crosses: the fly must go this far past the middle of the tube for a crossing to count.")
       ),
       helpText("DAM data: only the minimum time immobile is used (a minute with any beam cross is a minute moving).")
     ),

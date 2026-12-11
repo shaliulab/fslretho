@@ -94,10 +94,11 @@ restore_columns <- function(data, types) {
 }
 
 #' Plot a dataset with esquisse
-#' @param ... passed to esquisse::esquisse_server (e.g. the default plot)
+#' @param ... passed to esquisse::esquisse_server (e.g. the default plot, y_rescale)
+#' @param data_name start of the name of the file with the data of the plot (right-click, see plot_data)
 #' @return dataset with the data as filtered in esquisse
 #' @noRd
-esquisseModuleServer <- function(id, input_rv, ...) {
+esquisseModuleServer <- function(id, input_rv, ..., data_name = id) {
   moduleServer(
     id,
     function(input, output, session) {
@@ -141,6 +142,24 @@ esquisseModuleServer <- function(id, input_rv, ...) {
         result$time <- output_rv$time
       }, ignoreInit = TRUE, priority = 10)
 
+      # right-click > Download data (CSV): what the plot shows (see esquisse_shown_data)
+      y_rescale <- list(...)$y_rescale
+      shown_data <- function() {
+        data <- req(output_rv$data)
+        target <- req(input[["esquisse-dragvars"]]$target)
+        y_axis <- NULL
+        if (is.function(y_rescale)) {
+          y_axis <- tryCatch(if (length(formals(y_rescale)) > 0) y_rescale(data) else y_rescale(), error = function(e) NULL)
+        }
+        esquisse_shown_data(data, target, y_axis, output_rv$code_filters)
+      }
+      output$plot_data <- downloadHandler(
+        filename = function() plot_data_filename(data_name, input[["esquisse-dragvars"]]$target$yvar[1]),
+        content = function(file) data.table::fwrite(shown_data(), file)
+      )
+      # the link is hidden: its href must be set anyway
+      outputOptions(output, "plot_data", suspendWhenHidden = FALSE)
+
       result
     }
   )
@@ -148,12 +167,15 @@ esquisseModuleServer <- function(id, input_rv, ...) {
 
 esquisseModuleUI <- function(id) {
   ns <- NS(id)
-  esquisse::esquisse_ui(
-    ns("esquisse"),
-    header = FALSE,
-    container = esquisse::esquisseContainer(fixed = FALSE, height = "700px"),
-    controls = c("labs", "parameters", "appearance", "filters", "code"),
-    insert_code = FALSE
+  tagList(
+    esquisse::esquisse_ui(
+      ns("esquisse"),
+      header = FALSE,
+      container = esquisse::esquisseContainer(fixed = FALSE, height = "700px"),
+      controls = c("labs", "parameters", "appearance", "filters", "code"),
+      insert_code = FALSE
+    ),
+    plot_data_link(ns("esquisse-plooooooot-plot"), ns("plot_data"))
   )
 }
 

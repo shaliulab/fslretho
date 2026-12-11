@@ -10,6 +10,7 @@ server <- function(input, output, session) {
 
   # the user signed in (NULL if nobody is: the app works without an account)
   user <- accountServer("account")
+  logsServer("logs", user)
   output$account_name <- renderUI(if (!is.null(user())) tags$span(icon("user"), user()))
 
   ## Load ----
@@ -34,7 +35,7 @@ server <- function(input, output, session) {
   raw_data <- rawPlotsServer("rawPlots", sleep_data, interactions_data, snapshot_request, session)
 
   sleep_plot <- esquisseModuleServer(
-    "sleepPlot", sleep_data, x_unit = c(t = "hours"),
+    "sleepPlot", sleep_data, x_unit = c(t = "hours"), data_name = "sleep-plot",
     hardcoded_dragula = list(mapping = list(xvar = "t", yvar = "asleep"), geom = "pop_etho"),
     # asleep (the fraction of each bin asleep) shown as minutes asleep per bin, and the units of the distances, frames
     # and midline crosses (see sleep_y_axis)
@@ -44,7 +45,7 @@ server <- function(input, output, session) {
     }
   )
   bout_plot <- esquisseModuleServer(
-    "boutPlot", bout_data, x_unit = c(t = "hours"),
+    "boutPlot", bout_data, x_unit = c(t = "hours"), data_name = "bout-plot",
     hardcoded_dragula = list(mapping = list(xvar = "t", yvar = "duration"), geom = "pop_etho"),
     # bout duration in seconds, or in minutes when the values plotted reach the 1000s
     y_rescale = function(data) {

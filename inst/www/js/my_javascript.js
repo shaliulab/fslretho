@@ -303,3 +303,54 @@ $(document).on('shiny:bound', function (e) {
 
   window.fslFlyHover = {plots: plots, flyAt: flyAt, hover: hover, geometry: geometry};
 })();
+
+// Right-click a plot > "Download data (CSV)": what the plot shows (see plot_data.R). Each plot with this menu has a hidden
+// download link (.fsl-plot-data-link) whose data-plot is the id of the plot. Shift + right-click opens the menu of the
+// browser instead (e.g. to copy or save the image).
+(function () {
+  var menu = null;
+  function close() {
+    if (menu) { menu.remove(); menu = null; }
+  }
+  function linkFor(target) {
+    var links = document.querySelectorAll('a.fsl-plot-data-link');
+    for (var i = 0; i < links.length; i++) {
+      var plot = document.getElementById(links[i].getAttribute('data-plot'));
+      if (plot && plot.contains(target)) return {link: links[i], plot: plot};
+    }
+    return null;
+  }
+  document.addEventListener('contextmenu', function (e) {
+    if (e.shiftKey) { close(); return; }               // the browser's own menu
+    if (menu && menu.contains(e.target)) return;
+    var found = linkFor(e.target);
+    close();
+    if (!found || !found.plot.querySelector('img')) return;  // nothing drawn yet: the browser's menu
+    e.preventDefault();
+    menu = document.createElement('div');
+    menu.className = 'fsl-plot-menu';
+    menu.setAttribute('role', 'menu');
+    var item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'fsl-plot-menu-item';
+    item.setAttribute('role', 'menuitem');
+    item.innerHTML = '<i class="fa fa-download" aria-hidden="true"></i> Download data (CSV)';
+    item.addEventListener('click', function () { found.link.click(); close(); });
+    var hint = document.createElement('div');
+    hint.className = 'fsl-plot-menu-hint';
+    hint.textContent = 'Shift + right-click: menu of the browser';
+    menu.appendChild(item);
+    menu.appendChild(hint);
+    document.body.appendChild(menu);
+    var left = e.clientX, top = e.clientY;
+    if (left + menu.offsetWidth > window.innerWidth) left = Math.max(0, window.innerWidth - menu.offsetWidth - 4);
+    if (top + menu.offsetHeight > window.innerHeight) top = Math.max(0, window.innerHeight - menu.offsetHeight - 4);
+    menu.style.left = left + 'px';
+    menu.style.top = top + 'px';
+    item.focus();
+  });
+  document.addEventListener('mousedown', function (e) { if (menu && !menu.contains(e.target)) close(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+  window.addEventListener('scroll', close, true);
+  window.addEventListener('resize', close);
+})();

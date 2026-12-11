@@ -530,6 +530,8 @@ load_linked <- function(linked, monitor, params, sd_nights = NULL, progress_file
     return(list(data = dt, not_loaded = character(0), availability = dam_availability(dt)))
   }
   dt <- load_ethoscope_data(linked, params, progress_file)
+  # how it was scored, kept with the data (and the sessions): see scoring_settings
+  data.table::setattr(dt, "fsl_scoring", scoring_settings(params))
   reasons <- attr(dt, "fsl_damaged")
   data.table::setattr(dt, "fsl_damaged", NULL)
   damaged <- damaged_files(linked, reasons)
@@ -553,8 +555,46 @@ load_linked <- function(linked, monitor, params, sd_nights = NULL, progress_file
   if (nrow(dt) == 0) stop("no data is left after aligning the recordings on the SD")
   data.table::setattr(dt, "sd_alignment", NULL)
   data.table::setattr(dt, "sd_lost", NULL)
+  data.table::setattr(dt, "fsl_scoring", scoring_settings(params))
   out$data <- dt
   out
+}
+
+#' The movement settings of a scoring (since 3.16.0): whether the movement columns were computed and, if so, the midline
+#' margin
+#' @param params scoring parameters (see scoringParamsServer and with_movement_settings)
+#' @return list(movement_columns, midline_margin): the margin is NA without the movement columns
+#' @noRd
+scoring_settings <- function(params) {
+  on <- isTRUE(params$movement_columns)
+  list(movement_columns = on, midline_margin = if (on) params$midline_margin %||% DEFAULT_MIDLINE_MARGIN else NA_real_)
+}
+
+#' The movement settings a dataset was scored with: those kept with it since 3.16.0, otherwise from its columns (the
+#' sessions of 3.14.0 and 3.15.0 have them, with the default margin)
+#' @noRd
+data_scoring_settings <- function(data) {
+  s <- attr(data, "fsl_scoring")
+  if (is.list(s) && !is.null(s$movement_columns)) return(s)
+  on <- !is.null(data) && any(c("sum_distance", "midline_crosses") %in% names(data))
+  list(movement_columns = on, midline_margin = if (on) DEFAULT_MIDLINE_MARGIN else NA_real_)
+}
+
+#' Scoring parameters with the movement settings of the Load tab (since 3.16.0)
+#'
+#' The movement columns are asked for only when the switch is on, and the midline margin applies only then: with the
+#' switch off the parameters are those of a scoring without them (cached apart from the scorings with them).
+#' @param params scoring parameters (see scoringParamsServer)
+#' @param movement_columns the switch "Compute movement columns"
+#' @noRd
+with_movement_settings <- function(params, movement_columns) {
+  if (isTRUE(movement_columns)) {
+    params$movement_columns <- TRUE
+  } else {
+    params$movement_columns <- NULL
+    params$midline_margin <- NULL
+  }
+  params
 }
 
 #' Message shown for flies whose data is all before the nights kept
@@ -671,6 +711,21 @@ loadDataUI <- function(id) {
                  "Recordings without SD (controls) follow the SD recordings of the same date. Empty: nothing is changed.",
                  "Used when the flies are loaded."),
         div(
+          class = "fsl-movement-switch",
+          shinyWidgets::materialSwitch(ns("movement_columns"), label = "Compute movement columns", value = FALSE,
+                                       status = "primary", right = TRUE),
+          tags$span(
+            class = "fsl-help-tip", icon("question-circle"), tabindex = "0",
+            title = paste(
+              "Off (default): sleep is scored without these columns, which is lighter (smaller cache).",
+              "On: each scored window also gets max_distance, sum_distance (distance moved), n_points (frames) and",
+              "midline_crosses (with the Midline margin of the Scoring parameters), in Sleep (scored), Sleep (binned),",
+              "the Sleep analysis plot and its filters. moving and max_velocity are there either way (scoring uses them).",
+              "Changing it scores the loaded flies again."
+            )
+          )
+        ),
+        div(
           class = "fsl-link-buttons",
           actionButton(ns("link"), label = "Link", icon = icon("link"), class = "btn-primary"),
           actionButton(ns("link_load"), label = "Link & load", icon = icon("play"), class = "btn-primary",
@@ -726,6 +781,8 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
     function(input, output, session) {
 
       output_rv <- dataset_rv()
+      # the scoring parameters with the switch of the movement columns (see with_movement_settings)
+      used_params <- reactive(with_movement_settings(params(), input$movement_columns))
       problems <- reactiveVal(NULL)
       # result of link_dataset, with the name of the metadata
       linked <- reactiveVal(NULL)
@@ -795,6 +852,12 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
         # the nights to keep it was aligned with (empty if not aligned), used by reload unless changed
         nights <- session_nights(data)
         updateNumericInput(session, "sd_nights", value = if (is.na(nights)) "" else nights)
+        # and the movement settings it was scored with (since 3.16.0), used by reload unless changed
+        settings <- data_scoring_settings(data)
+        shinyWidgets::updateMaterialSwitch(session, "movement_columns", value = isTRUE(settings$movement_columns))
+        if (isTRUE(settings$movement_columns) && !is.null(parent_session)) {
+          updateNumericInput(parent_session, "scoring-midline_margin", value = settings$midline_margin)
+        }
       })
       # what the reload button (top bar) loads, in its tooltip
       observe({
@@ -1011,7 +1074,7 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
         rescore(FALSE)
         running$task <- list(what = "Loading", stop = in_background(
           "load_linked",
-          list(linked = l$linked[as.character(id) %in% ids], monitor = l$monitor, params = params(), sd_nights = sd_nights),
+          list(linked = l$linked[as.character(id) %in% ids], monitor = l$monitor, params = used_params(), sd_nights = sd_nights),
           context = "loading the data", progress = TRUE, cancellable = TRUE,
           on_failed = function() {
             busy(FALSE)
@@ -1066,7 +1129,7 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
         run_link(keep_selection = TRUE, then_load = !is.null(loaded()) || identical(s$kind, "session"))
       })
       # new scoring parameters: score the loaded flies again (once the current load is done, if busy)
-      observeEvent(params(), ignoreInit = TRUE, {
+      observeEvent(used_params(), ignoreInit = TRUE, {
         if (is.null(linked())) return()
         # busy: a load started with the previous parameters (a link is followed by a load
         # that takes the parameters when it starts, which clears rescore)

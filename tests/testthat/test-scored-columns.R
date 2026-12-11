@@ -1,7 +1,9 @@
 context("Sleep (scored): moving, max_velocity, sum_distance (3.14.0) and midline_crosses (3.15.0)")
 
+# with the movement columns (the switch of the Load tab on, since 3.16.0)
 scoring <- function(FUN, ...) {
-  c(list(velocity_correction_coef = 0.0048, min_time_immobile = 300, time_window_length = 10, curate = TRUE, FUN = FUN), list(...))
+  c(list(velocity_correction_coef = 0.0048, min_time_immobile = 300, time_window_length = 10, curate = TRUE, FUN = FUN,
+         movement_columns = TRUE), list(...))
 }
 metadata_file <- function(lines) {
   m <- tempfile(fileext = ".csv")
@@ -133,8 +135,8 @@ test_that("with the SD parameters: the window length and the coefficient of that
   t <- seq(0, 3600, by = 0.5)
   frames <- data.table::data.table(t = t, x = 0.5, has_interacted = 0L,
                                    xy_dist_log10x1000 = ifelse(t %% 7 < 1, -1500, -2574))
-  ten <- fsl_sleep_annotation(data.table::copy(frames), time_window_length = 10, velocity_correction_coef = 0.0048)
-  twenty <- fsl_sleep_annotation(data.table::copy(frames), time_window_length = 20, velocity_correction_coef = 0.01)
+  ten <- fsl_sleep_annotation(data.table::copy(frames), movement_columns = TRUE, time_window_length = 10, velocity_correction_coef = 0.0048)
+  twenty <- fsl_sleep_annotation(data.table::copy(frames), movement_columns = TRUE, time_window_length = 20, velocity_correction_coef = 0.01)
   expect_equal(diff(twenty$t[1:3]), c(20, 20))
   # the distance of a 20 s window is that of its two 10 s windows; max_velocity is divided by its own coefficient
   pairs <- ten[, .(sum_distance = sum(sum_distance)), by = .(t = 20 * floor(t / 20))]
@@ -146,7 +148,7 @@ test_that("with the SD parameters: the window length and the coefficient of that
   for (col in c("t", "asleep", "moving", "max_velocity")) expect_identical(twenty[[col]], old[[col]], info = col)
   # masked after an interaction of the sleep depriver: 0, as max_velocity
   frames[t == 100, has_interacted := 1L]
-  masked <- fsl_sleep_annotation(data.table::copy(frames), time_window_length = 10, velocity_correction_coef = 0.0048)
+  masked <- fsl_sleep_annotation(data.table::copy(frames), movement_columns = TRUE, time_window_length = 10, velocity_correction_coef = 0.0048)
   expect_equal(masked[t == 100, sum_distance], 0)
   expect_equal(masked[t == 100, max_distance], 0)
   # frames of every window: one every 0.5 s, masked ones included
@@ -241,7 +243,7 @@ test_that("midline_crosses in the windows: a crossing split across two windows, 
   expect_equal(sum(m$midline_crosses), 0L)
   # the sleep annotation keeps it, empty without frames; a wrong margin stops
   gap <- frames[!(t > 100 & t < 140)]
-  a <- fsl_sleep_annotation(data.table::copy(gap), time_window_length = 10)
+  a <- fsl_sleep_annotation(data.table::copy(gap), movement_columns = TRUE, time_window_length = 10)
   expect_true("midline_crosses" %in% names(a))
   expect_true(all(is.na(a[is_interpolated == TRUE, midline_crosses])))
   expect_false(anyNA(a[is_interpolated == FALSE, midline_crosses]))

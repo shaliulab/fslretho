@@ -119,6 +119,7 @@ sleepLatencyUI <- function(id) {
       )
     ),
     plotOutput(ns("plot"), height = "450px"),
+    plot_data_link(ns("plot"), ns("plot_data")),
     window_output(ns("window")),
     helpText(
       "One point per fly: the time from lights off (ZT12) to the start of the first (or the longest) sleep bout of the night, ",
@@ -172,6 +173,19 @@ sleepLatencyServer <- function(id, plot_rv, scored_rv, tab = id) {
                                  extra = function(fly) list(c("Nights averaged", as.character(fly$nights)))))
         gg
       })
+
+      # right-click > Download data (CSV), see plot_data
+      output$plot_data <- downloadHandler(
+        filename = function() plot_data_filename("sleep-latency", input$kind),
+        content = function(file) {
+          s <- req(latency())
+          x <- if (isTruthy(input$group) && input$group %in% names(s)) input$group else NULL
+          data.table::fwrite(fly_values_shown(s, paste0("latency_", input$kind), x, NULL, latency_label(input$kind),
+                                              plot_rv$code_filters), file)
+        }
+      )
+      # the link is hidden: its href must be set anyway
+      outputOptions(output, "plot_data", suspendWhenHidden = FALSE)
 
       output$window <- renderText({
         req(plot_rv$data)

@@ -211,9 +211,11 @@ frame_distances <- function(xy_dist_log10x1000) {
 #' midline_crosses (since 3.15.0) is the number of times the fly crossed the midline of the ROI in the window, with a
 #' margin against tracking jitter (see midline_crossings).
 #' @param midline_margin margin d around the midline, as a fraction of the ROI width (see DEFAULT_MIDLINE_MARGIN)
+#' @param movement_columns FALSE: without max_distance, sum_distance and midline_crosses (not computed), as sleepr's
+#' detector (since 3.16.0 they are only computed when asked for: "Compute movement columns" in the Load tab)
 #' @noRd
 fsl_max_velocity_detector <- function(data, time_window_length, velocity_correction_coef = 3e-3, masking_duration = 6,
-                                      curate = TRUE, midline_margin = DEFAULT_MIDLINE_MARGIN) {
+                                      curate = TRUE, midline_margin = DEFAULT_MIDLINE_MARGIN, movement_columns = TRUE) {
   dt <- x <- .N <- . <- velocity <- moving <- dist <- beam_cross <- has_interacted <- NULL
   interaction_id <- masked <- interactions <- xy_dist_log10x1000 <- max_velocity <- velocity_corrected <- NULL
   distance <- t_round <- midline_cross <- NULL
@@ -228,7 +230,7 @@ fsl_max_velocity_detector <- function(data, time_window_length, velocity_correct
   zero <- min(as.numeric(data$xy_dist_log10x1000), na.rm = TRUE)
   d[, dt := c(NA, diff(t))]
   d[, dist := 10^(xy_dist_log10x1000 / 1000)]
-  d[, distance := pmax(0, dist - 10^(zero / 1000))]
+  if (movement_columns) d[, distance := pmax(0, dist - 10^(zero / 1000))]
   d[, velocity := dist / dt]
   a <- velocity_correction_coef
   d[, beam_cross := abs(c(0, diff(sign(0.5 - x))))]
@@ -242,19 +244,26 @@ fsl_max_velocity_detector <- function(data, time_window_length, velocity_correct
   d[, interaction_id := cumsum(has_interacted)]
   d[, masked := t < (t[1] + masking_duration), by = interaction_id]
   d[, velocity := ifelse(masked & interaction_id != 0, 0, velocity)]
-  d[, distance := ifelse(masked & interaction_id != 0, 0, distance)]
   d[, beam_cross := !masked & beam_cross]
-  d[, midline_cross := midline_crossings(x, midline_margin) & !(masked & interaction_id != 0)]
+  if (movement_columns) {
+    d[, distance := ifelse(masked & interaction_id != 0, 0, distance)]
+    d[, midline_cross := midline_crossings(x, midline_margin) & !(masked & interaction_id != 0)]
+  }
   d[, interaction_id := NULL]
   d[, masked := NULL]
   d[, velocity_corrected := velocity * dt / a]
-  d_small <- d[, .(max_velocity = max(velocity_corrected[2:.N]), interactions = as.integer(sum(has_interacted)),
-                   beam_crosses = as.integer(sum(beam_cross)), sum_distance = sum(distance), max_distance = max(distance),
-                   midline_crosses = as.integer(sum(midline_cross))), by = "t_round"]
+  d_small <- if (movement_columns) {
+    d[, .(max_velocity = max(velocity_corrected[2:.N]), interactions = as.integer(sum(has_interacted)),
+          beam_crosses = as.integer(sum(beam_cross)), sum_distance = sum(distance), max_distance = max(distance),
+          midline_crosses = as.integer(sum(midline_cross))), by = "t_round"]
+  } else {
+    d[, .(max_velocity = max(velocity_corrected[2:.N]), interactions = as.integer(sum(has_interacted)),
+          beam_crosses = as.integer(sum(beam_cross))), by = "t_round"]
+  }
   d_small[, moving := ifelse(max_velocity > 1, TRUE, FALSE)]
   data.table::setnames(d_small, "t_round", "t")
-  data.table::setcolorder(d_small, c("t", "max_velocity", "interactions", "beam_crosses", "moving", "max_distance",
-                                     "sum_distance", "midline_crosses"))
+  data.table::setcolorder(d_small, intersect(c("t", "max_velocity", "interactions", "beam_crosses", "moving",
+                                               "max_distance", "sum_distance", "midline_crosses"), names(d_small)))
   d_small
 }
 #' Margin around the midline of the ROI for midline_crosses, as a fraction of the ROI width (about 7 pixels of 375). In
@@ -294,7 +303,7 @@ attr(fsl_max_velocity_detector, "needed_columns") <- function(...) c("xy_dist_lo
 #' n_points is the number of frames whose time is in the window (0 if none; also in the windows curate removed).
 #' @noRd
 fsl_sleep_annotation <- function(data, time_window_length = 10, min_time_immobile = 300,
-                                 motion_detector_FUN = fsl_max_velocity_detector, ...) {
+                                 motion_detector_FUN = fsl_max_velocity_detector, movement_columns = FALSE, ...) {
   moving <- .N <- is_interpolated <- .SD <- asleep <- sum_distance <- midline_crosses <- n_points <- NULL
   columns_to_keep <- c("t", "x", "y", "max_velocity", "max_distance", "sum_distance", "n_points", "midline_crosses",
                        "interactions", "beam_crosses", "moving", "asleep", "is_interpolated")
@@ -305,7 +314,11 @@ fsl_sleep_annotation <- function(data, time_window_length = 10, min_time_immobil
       warning("Dataset is very small")
       return(NULL)
     }
-    d_small <- motion_detector_FUN(d, time_window_length, ...)
+    d_small <- if ("movement_columns" %in% names(formals(motion_detector_FUN))) {
+      motion_detector_FUN(d, time_window_length, movement_columns = movement_columns, ...)
+    } else {
+      motion_detector_FUN(d, time_window_length, ...)
+    }
     if (data.table::key(d_small) != "t") stop("Key in output of motion_classifier_FUN MUST be `t'")
     if (nrow(d_small) < 1) return(NULL)
     time_map <- data.table::data.table(t = seq(from = d_small[1, t], to = d_small[.N, t], by = time_window_length), key = "t")
@@ -321,9 +334,11 @@ fsl_sleep_annotation <- function(data, time_window_length = 10, min_time_immobil
       data.table::set(d_small, i = which(d_small$is_interpolated), j = col, value = NA)
     }
     # frames of the fly in each window (scopr leaves out the inferred ones), also those curate removed; 0 if none
-    frames <- d[, .(n = .N), by = .(t = time_window_length * floor(t / time_window_length))]
-    d_small[, n_points := frames$n[match(t, frames$t)]]
-    d_small[is.na(n_points), n_points := 0L]
+    if (movement_columns) {
+      frames <- d[, .(n = .N), by = .(t = time_window_length * floor(t / time_window_length))]
+      d_small[, n_points := frames$n[match(t, frames$t)]]
+      d_small[is.na(n_points), n_points := 0L]
+    }
     d_small[, intersect(columns_to_keep, colnames(d_small)), with = FALSE]
   }
   if (is.null(data.table::key(data))) return(wrapped(data))
