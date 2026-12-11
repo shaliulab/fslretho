@@ -188,17 +188,84 @@ shiny_print_ggplot <- NULL
 #' Returns what shiny's method returns (the built plot and its gtable, for the clicks and hovers on the plot).
 #' @noRd
 print_on_screen <- function(x) {
-  if (!dark_plots_on()) {
-    if (is.function(shiny_print_ggplot)) return(shiny_print_ggplot(x))
-    grid::grid.newpage()
-    build <- ggplot2::ggplot_build(x)
-  } else {
-    grid::grid.newpage()
-    build <- dark_plot_build(x)
-  }
-  gtable <- ggplot2::ggplot_gtable(build)
-  grid::grid.draw(gtable)
-  structure(list(build = build, gtable = gtable), class = "ggplot_build_gtable")
+  # since 3.16.0 a plot that cannot be drawn says so in its place (see plot_failed), instead of shiny's
+  # "An error has occurred" (or, with sanitized errors, nothing useful)
+  tryCatch({
+    if (!dark_plots_on()) {
+      if (is.function(shiny_print_ggplot)) return(shiny_print_ggplot(x))
+      grid::grid.newpage()
+      build <- ggplot2::ggplot_build(x)
+    } else {
+      grid::grid.newpage()
+      build <- dark_plot_build(x)
+    }
+    gtable <- ggplot2::ggplot_gtable(build)
+    grid::grid.draw(gtable)
+    structure(list(build = build, gtable = gtable), class = "ggplot_build_gtable")
+  }, error = function(e) {
+    if (inherits(e, "shiny.silent.error")) stop(e)
+    # a layer with rows but without its position (e.g. the LD shading without xmin, seen once in 3.15.0 while the
+    # .db files were being synced): the plot without that layer
+    retry <- tryCatch({
+      build <- if (dark_plots_on()) dark_plot_build(x) else ggplot2::ggplot_build(x)
+      fixed <- drop_broken_layers(build)
+      if (is.null(fixed)) stop(e)
+      grid::grid.newpage()
+      gtable <- ggplot2::ggplot_gtable(fixed)
+      grid::grid.draw(gtable)
+      message(sprintf("[%s] A plot was drawn without %s: %s", error_id(), attr(fixed, "dropped"), conditionMessage(e)))
+      structure(list(build = fixed, gtable = gtable), class = "ggplot_build_gtable")
+    }, error = function(e2) NULL)
+    if (!is.null(retry)) return(retry)
+    plot_failed(e, x)
+  })
+}
+
+#' A built plot without its layers that have rows but lack the columns of their position (xmin, xmax... as their geom
+#' requires): NULL if there are none
+#' @param build a ggplot_build result
+#' @return the build without those layers, with the names of their geoms in attribute "dropped"; or NULL
+#' @noRd
+drop_broken_layers <- function(build) {
+  broken <- vapply(seq_along(build$data), function(i) {
+    d <- build$data[[i]]
+    geom <- build$plot$layers[[i]]$geom
+    need <- intersect(c("x", "xmin", "xmax", "y", "ymin", "ymax"), geom$required_aes)
+    if (inherits(geom, "GeomRect") || inherits(geom, "GeomLD")) need <- union(need, c("xmin", "xmax"))
+    nrow(d) > 0 && length(need) > 0 && !all(need %in% names(d))
+  }, logical(1))
+  if (!any(broken)) return(NULL)
+  dropped <- paste(vapply(build$plot$layers[broken], function(l) class(l$geom)[1], character(1)), collapse = ", ")
+  build$data <- build$data[!broken]
+  build$plot$layers <- build$plot$layers[!broken]
+  attr(build, "dropped") <- dropped
+  build
+}
+
+#' Draw, in place of a plot, why it cannot be drawn, and write the error to the log with an id (see error_id)
+#'
+#' The user reads the id; an admin finds the error and the layers of the plot in the log (Logs panel).
+#' @param e the error
+#' @param gg the plot
+#' @return NULL, invisibly
+#' @noRd
+plot_failed <- function(e, gg = NULL) {
+  id <- error_id()
+  layers <- if (inherits(gg, "ggplot")) paste(vapply(gg$layers, function(l) class(l$geom)[1], character(1)), collapse = ", ")
+  rows <- if (inherits(gg, "ggplot") && is.data.frame(gg$data)) nrow(gg$data)
+  message(sprintf("[%s] Error while drawing a plot: %s | call %s | layers: %s | rows: %s", id, conditionMessage(e),
+                  paste(deparse(conditionCall(e), nlines = 1), collapse = ""), if (is.null(layers)) "?" else layers,
+                  if (is.null(rows)) "?" else rows))
+  dark <- tryCatch(dark_plots_on(), error = function(e) FALSE)
+  grid::grid.newpage()
+  if (dark) grid::grid.rect(gp = grid::gpar(col = NA, fill = "#1e1e1e"))
+  grid::grid.text(
+    paste0("This plot cannot be drawn with the data shown.\n",
+           "Try another variable, geometry or filter, or fewer facets.\n",
+           sprintf("(error id %s: an admin can find the details in the logs)", id)),
+    gp = grid::gpar(fontsize = 14, col = if (dark) "#e6e6e6" else "#333333")
+  )
+  invisible(NULL)
 }
 
 #' Make renderPlot draw ggplots with print_on_screen (called when the package is loaded)

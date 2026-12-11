@@ -40,19 +40,28 @@ dataset_title <- function(name, data) {
 #' @return the value of expr, or NULL if it failed
 #' @noRd
 safely <- function(expr, context, warnings = FALSE) {
+  # where an error is raised, for the log when it has no message (see error_origin)
+  stack <- NULL
   withCallingHandlers(
-    tryCatch(expr, error = function(e) {
+    tryCatch(withCallingHandlers(expr, error = function(e) stack <<- sys.calls()), error = function(e) {
       # req() and validate() stop the observer on purpose: let them through
       if (inherits(e, "shiny.silent.error")) stop(e)
+      # an id in the log and in the message, to find the details (e.g. in the Logs panel of the admins)
+      id <- error_id()
       if (!nzchar(conditionMessage(e))) {
-        # nothing useful to tell the user; keep the details in the log
-        message(sprintf("Error without message while %s: class %s, call %s", context,
-                        paste(class(e), collapse = "/"), paste(deparse(conditionCall(e)), collapse = " ")))
+        # no message to show (since 3.16.0 the user is told anyway): the details go to the log
+        message(sprintf("[%s] Error without message while %s: class %s, call %s, raised in: %s", id, context,
+                        paste(class(e), collapse = "/"), paste(deparse(conditionCall(e)), collapse = " "),
+                        error_origin(stack)))
+        shiny::showNotification(
+          sprintf("Error while %s (no details were given). Error id %s: an admin can find it in the logs.", context, id),
+          type = "error", duration = NULL
+        )
         return(NULL)
       }
-      message(sprintf("Error while %s: %s", context, conditionMessage(e)))
+      message(sprintf("[%s] Error while %s: %s", id, context, conditionMessage(e)))
       shiny::showNotification(
-        sprintf("Error while %s: %s", context, conditionMessage(e)),
+        sprintf("Error while %s: %s (error id %s)", context, conditionMessage(e), id),
         type = "error", duration = NULL
       )
       NULL
@@ -62,6 +71,22 @@ safely <- function(expr, context, warnings = FALSE) {
       invokeRestart("muffleWarning")
     }
   )
+}
+
+#' A short id for an error, written in the log and shown to the user, e.g. E-094512-3fa2 (time of day, random part)
+#' @noRd
+error_id <- function() {
+  sprintf("E-%s-%s", format(Sys.time(), "%H%M%S"), paste(sample(c(0:9, letters[1:6]), 4, replace = TRUE), collapse = ""))
+}
+
+#' The innermost calls of a call stack, for the log: where an error was raised
+#' @param stack sys.calls() when the error was raised
+#' @noRd
+error_origin <- function(stack, n = 8) {
+  if (length(stack) == 0) return("unknown")
+  calls <- vapply(stack, function(x) paste(deparse(x, nlines = 1, width.cutoff = 100L)[1], collapse = ""), character(1))
+  calls <- calls[!grepl("^(withCallingHandlers|tryCatch|tryCatchList|tryCatchOne|doTryCatch|h|.handleSimpleError|stop)\\(", calls)]
+  paste(rev(utils::tail(calls, n)), collapse = " <- ")
 }
 
 #' Strip the extension from a dataset name so it can be used in a file name

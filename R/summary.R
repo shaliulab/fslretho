@@ -137,6 +137,9 @@ span_hours <- function(full, code, var, bin, ids) {
 #' when a phase filter leaves out the phase of Over
 #' @noRd
 summarise_flies <- function(data, meta, var, period = "total", full = NULL, code = NULL) {
+  # var can be a promise of a reactive with req(): evaluated here, its silent error reaches shiny as such (inside
+  # data.table it became an error without message, logged at every load before 3.16.0)
+  force(var)
   d <- data.table::as.data.table(data)
   d <- d[!is.na(get(var))]
   if (nrow(d) == 0) return(NULL)

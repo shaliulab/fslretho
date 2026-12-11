@@ -242,6 +242,7 @@ per_fly_hours <- function(hours) {
 #' @param sd_nights normal nights kept before the SD (sd_nights_kept), NULL if not aligned
 #' @noRd
 window_flies_text <- function(data, var, period, summary, code = NULL, sd_nights = NULL) {
+  force(var) # see summarise_flies
   d <- data.table::as.data.table(data)
   if (!var %in% names(d)) return("")
   d <- d[!is.na(get(var))]
