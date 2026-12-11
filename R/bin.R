@@ -102,7 +102,7 @@ weigh_windows <- function(rows, windows) {
 #' @noRd
 Y_VARS <- c(
   "asleep", "moving", "interactions", "is_interpolated",
-  "microbehavior", "micromovement", "beam_crosses", "max_velocity",
+  "micromovement", "beam_crosses", "max_velocity",
   "duration", "body_movement", "activity",
   # distance annotation (3.16.1: it could not be loaded with the sleep one before)
   "sum_movement"

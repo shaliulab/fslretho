@@ -32,157 +32,10 @@ attr(sd_inprogress_annotation, "use_meta") <- function() {
   TRUE
 }
 
-minimal_micromovement_detector <- function(data,
-                                           mm_window_length,
-                                           mm_threshold = 20,
-                                           masking_duration = 6,
-                                           curate=TRUE
-                                           ) {
-
-  d <- sleepr::prepare_data_for_motion_detector(data,
-                                   c("t", "body_movement"),
-                                   mm_window_length,
-                                   "has_interacted",
-                                   curate=curate)
-
-  ## Masking
-  ## Intended to ignore activity within masking_duration (default 6) seconds
-  ## after an interaction happens
-  ## ----
-  if(!"has_interacted" %in% colnames(d)){
-    if(masking_duration > 0)
-      warning("Data does not contain an `has_interacted` column.
-              Cannot apply masking!.
-              Set `masking_duration = 0` to ignore masking")
-    d[, has_interacted := 0]
-  }
-
-  # create a unique identifier for every interaction
-  # this is done so we can split d
-  # so rows within the same block share last interaction
-  d[,interaction_id := cumsum(has_interacted)]
-
-  # masked becomes TRUE if t is within masking_duration
-  # after t[1]
-  # since the first row of the block
-  # represents the last interaction
-  # the time of the interaction is t[1]
-  d[,
-    masked := t < (t[1] + masking_duration),
-    by=interaction_id
-  ]
-
-  d[ , body_movement := ifelse(masked & interaction_id != 0, 0, body_movement)]
-
-  # remove the interaction_id and masked columns
-  # to preserve state
-  d[,interaction_id := NULL]
-  d[,masked := NULL]
-
-
-  d_small <- d[, .(
-    max_movement = max(body_movement[min(2, .N):.N]),
-    interactions = as.integer(sum(has_interacted))
-  ), by = "t_round"]
-
-  d_small[, micromovement := max_movement > mm_threshold]
-
-  data.table::setnames(d_small, "t_round", "t")
-  return(d_small)
-}
-
-microbehavior_annotation <- function(
-  data,
-  mm_window_length = 10, #s
-  mm_time_immobile = 1, #s
-  motion_detector_FUN = minimal_micromovement_detector,
-  columns_to_keep = c("t", "max_movement", "interactions","microbehavior", "micromovement",
-                      "beam_crosses", "is_interpolated"),
-  ...
-){
-
-  wrapped <- function(d){
-    if(nrow(d) < 100) {
-      warning("Dataset is very small")
-      return(NULL)
-    }
-
-
-    # todo if t not unique, stop
-    d_small <- motion_detector_FUN(d, mm_window_length,...)
-
-    if(key(d_small) != "t")
-      stop("Key in output of motion_classifier_FUN MUST be `t'")
-
-    if(nrow(d_small) < 1)
-      return(NULL)
-    # the times to  be queried
-    time_map <- data.table::data.table(t = seq(from=d_small[1,t], to=d_small[.N,t], by=mm_window_length),
-                                       key = "t")
-    missing_val <- time_map[!d_small]
-
-    d_small <- d_small[time_map,roll=T]
-    d_small[,is_interpolated := FALSE]
-    d_small[missing_val,is_interpolated:=TRUE]
-    d_small[is_interpolated == T, max_movement := 0]
-    d_small[is_interpolated == T, micromovement := F]
-    d_small[, microbehavior := sleepr:::sleep_contiguous(!micromovement,
-                                                         fs=1/mm_window_length,
-                                                         min_valid_time=mm_time_immobile)]
-
-    d_small <- stats::na.omit(d[d_small,
-                                on=c("t"),
-                                roll=T])
-    d_small[, intersect(columns_to_keep, colnames(d_small)), with=FALSE]
-  }
-
-  # browser()
-
-  # the high-resolution ethoscopes (xy_dist_log10x1000) do not record body_movement: say so, instead of sleepr's error
-  if (identical(motion_detector_FUN, minimal_micromovement_detector) && !"body_movement" %in% colnames(data)) {
-    stop(structure(class = c("fsl_annotation_unavailable", "error", "condition"), list(
-      message = "the Microbehavior annotation needs a body_movement column, which this .db file does not have", call = NULL
-    )))
-  }
-
-  if(is.null(key(data)))
-    return(wrapped(data))
-  data[,
-       wrapped(.SD),
-       by=key(data)]
-
-}
-
-
-attr(microbehavior_annotation, "needed_columns") <- function(motion_detector_FUN = minimal_micromovement_detector,
-                                                     ...){
-  needed_columns <- attr(motion_detector_FUN, "needed_columns")
-  if(!is.null(needed_columns))
-    needed_columns(...)
-}
-
-attr(microbehavior_annotation, "variables") <- function() {
-  c("microbehavior", "micromovement")
-}
-
-attr(microbehavior_annotation, "parameters") <- function(motion_detector_FUN = minimal_micromovement_detector, ...) {
-
-  # arguments of microbehavior_annotation
-  args <- names(formals(microbehavior_annotation))
-  args <- unique(c(args, names(formals(minimal_micromovement_detector))))
-  args <- args[args != "..."]
-  args <- args[args != "data"]
-  args <- args[args != "motion_detector_FUN"]
-  return(args)
-}
-
 integrate_annotations <- function(data) {
 
   if (all(c("micromovement", "asleep") %in% colnames(data))) {
     data[, micromovement := micromovement & asleep]
-  }
-  if (all(c("microbehavior", "asleep") %in% colnames(data))) {
-    data[, microbehavior := microbehavior & asleep]
   }
   return(data)
 }
@@ -367,8 +220,8 @@ ANNOTATIONS <- list(
   # sleepr::sleep_annotation, with sum_distance (since version 3.14.0)
   `sleep annotation` = fsl_sleep_annotation,
   `distance annotation` = sleepr::sum_movement_detector,
-  `SD in-progress annotation` = sd_inprogress_annotation,
-  `Microbehavior annotation` = microbehavior_annotation
+  `SD in-progress annotation` = sd_inprogress_annotation
+  # the Microbehavior annotation was removed in 3.16.2: it needs body_movement, which our ethoscopes do not record
 )
 
 
@@ -406,12 +259,9 @@ annotation_parameters <- function(FUN) {
 #' Several annotations as one function for scopr
 #'
 #' scopr (load_row) gathers the parameters of the annotations with sapply, which gives a list when they have different
-#' numbers of parameters (the sleep annotation has 7, the distance one 1, the Microbehavior one 6): then every fly
-#' failed with "invalid subscript type 'list'". The annotations are run here instead, each with its own parameters, and
-#' merged by id and t, as scopr (annotate_single_roi) does with a list of them, keeping every window of the first one. The
-#' Microbehavior windows are as long as those of the scoring (time_window_length), unless mm_window_length is given. An annotation that cannot be computed
-#' from the data of the file (fsl_annotation_unavailable: Microbehavior without body_movement) is left out, with a
-#' warning, if another one could; alone, its error stops the fly.
+#' numbers of parameters (the sleep annotation has 7, the distance one 1): then every fly failed with "invalid subscript
+#' type 'list'". The annotations are run here instead, each with its own parameters, and merged by id and t, as scopr
+#' (annotate_single_roi) does with a list of them, keeping every window of the first one.
 #' @param FUN annotation function, or list of them (NULL: none)
 #' @return a function, or NULL
 #' @noRd
@@ -424,28 +274,12 @@ combine_annotations <- function(FUN) {
   parameters <- lapply(FUN, annotation_parameters)
   combined <- function(data, ...) {
     args <- list(...)
-    # the Microbehavior windows (10 s by default) are those of the scoring, or the merge by t would lose windows
-    if (!"mm_window_length" %in% names(args) && "time_window_length" %in% names(args)) {
-      args$mm_window_length <- args$time_window_length
-    }
-    out <- vector("list", length(FUN))
-    unavailable <- character(0)
-    for (i in seq_along(FUN)) {
+    out <- lapply(seq_along(FUN), function(i) {
       # the same arguments scopr (get_func_args) would give it
       a <- if (is.null(parameters[[i]])) args else args[intersect(parameters[[i]], names(args))]
-      out[i] <- list(tryCatch(
-        do.call(FUN[[i]], c(a, list(data = data))),
-        fsl_annotation_unavailable = function(e) {
-          unavailable <<- c(unavailable, conditionMessage(e))
-          NULL
-        }
-      ))
-    }
+      do.call(FUN[[i]], c(a, list(data = data)))
+    })
     out <- Filter(function(d) !is.null(d) && nrow(d) > 0, out)
-    if (length(unavailable) > 0) {
-      if (length(out) == 0) stop(unavailable[1], call. = FALSE)
-      warning(paste(unique(unavailable), collapse = "; "), call. = FALSE)
-    }
     if (length(out) == 0) return(NULL)
     Reduce(function(x, y) {
       # every window of the first annotation (the sleep one) is kept
@@ -459,16 +293,24 @@ combine_annotations <- function(FUN) {
   combined
 }
 
-#' Was an annotation selected but not computed? (the Microbehavior one on .db files without body_movement)
-#' @param FUN the annotations of the scoring parameters
-#' @param data the loaded behavr table
-#' @return character, a warning for the Load tab, or NULL
+#' Sessions saved with the Microbehavior annotation (removed in 3.16.2): its columns are dropped
+#' @param data behavr table of a session
+#' @return the table without microbehavior (and without micromovement when it came from that annotation, i.e. without the
+#'   distance annotation's sum_movement); attribute fsl_dropped: the columns dropped
 #' @noRd
-missing_annotations_warning <- function(FUN, data) {
-  if (is.function(FUN)) FUN <- list(FUN)
-  micro <- vapply(FUN, identical, logical(1), microbehavior_annotation)
-  if (any(micro) && !"microbehavior" %in% names(data)) {
-    return("The Microbehavior annotation was not computed: it needs a body_movement column, which these .db files do not have (the high-resolution ethoscopes do not record it).")
-  }
-  NULL
+drop_microbehavior <- function(data) {
+  if (is.null(data) || !"microbehavior" %in% names(data)) return(data)
+  drop <- c("microbehavior", if (!"sum_movement" %in% names(data)) intersect("micromovement", names(data)))
+  # a copy: a table read from a session file is not over-allocated, := would not change it in place
+  data <- data.table::copy(data)
+  data[, (drop) := NULL]
+  data.table::setattr(data, "fsl_dropped", drop)
+  data
+}
+
+#' The message shown once when a session had Microbehavior columns
+#' @noRd
+microbehavior_dropped_message <- function(dropped) {
+  sprintf("This session was loaded with the Microbehavior annotation, which was removed in 3.16.2 (our ethoscopes do not record body_movement): its column%s %s %s left out.",
+          if (length(dropped) > 1) "s" else "", paste(dropped, collapse = " and "), if (length(dropped) > 1) "are" else "is")
 }

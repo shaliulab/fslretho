@@ -271,3 +271,31 @@ test_that("the plot filters of a dataset are not applied to the dataset that rep
   expect_false(filtered_from(b, plotted(a)))
   expect_false(filtered_from(a, plotted(b)))
 })
+
+test_that("a session saved with the Microbehavior annotation opens without it, and says so once (3.16.2)", {
+  with_sessions(function(shared) {
+    # a copy of the test session A, as if saved with the Microbehavior annotation
+    d <- readRDS(file.path(shared, "A.rds"))
+    dt <- data.table::copy(d$data)
+    dt[, `:=`(micromovement = FALSE, microbehavior = FALSE)]
+    d$data <- dt
+    saveRDS(d, file.path(shared, "M.rds"))
+    expect_true("microbehavior" %in% names(readRDS(file.path(shared, "M.rds"))$data))
+    shown_notes <- character(0)
+    testthat::with_mock(
+      `shiny::showNotification` = function(ui, ...) { shown_notes <<- c(shown_notes, as.character(ui)); invisible() },
+      testServer(reload_app, args = list(reload = reactive(0)), {
+        session$setInputs(`load-result_dir` = example_results(), `load-source` = "local")
+        session$setInputs(`sessions-session` = "shared/M", `sessions-load` = 1)
+        expect_equal(machines(shown), "E_029")
+        expect_false(any(c("microbehavior", "micromovement") %in% names(shown$data)))
+        expect_equal(setdiff(names(shown$data), "x"), setdiff(names(readRDS(file.path(shared, "A.rds"))$data), "x"))
+        expect_null(attr(shown$data, "fsl_dropped"))
+      })
+    )
+    expect_equal(sum(grepl("Microbehavior annotation, which was removed in 3.16.2", shown_notes)), 1)
+    expect_false(any(grepl("^Error", shown_notes)))
+    # the saved file is not changed
+    expect_true("microbehavior" %in% names(readRDS(file.path(shared, "M.rds"))$data))
+  })
+})

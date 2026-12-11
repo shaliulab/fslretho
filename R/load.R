@@ -1,7 +1,7 @@
 #' Columns kept from the ethoscope data after scoring
 #' @noRd
 COLUMNS_TO_KEEP <- c(
-  "t", "x", "y", "max_velocity", "max_distance", "sum_distance", "n_points", "midline_crosses", "body_movement", "micromovement", "microbehavior", "interactions",
+  "t", "x", "y", "max_velocity", "max_distance", "sum_distance", "n_points", "midline_crosses", "body_movement", "micromovement", "interactions",
   "beam_crosses", "moving", "asleep", "is_interpolated"
 )
 
@@ -536,7 +536,6 @@ load_linked <- function(linked, monitor, params, sd_nights = NULL, progress_file
   data.table::setattr(dt, "fsl_scoring", scoring_settings(params))
   reasons <- attr(dt, "fsl_damaged")
   data.table::setattr(dt, "fsl_damaged", NULL)
-  missing <- missing_annotations_warning(params$FUN, dt)
   damaged <- damaged_files(linked, reasons)
   in_damaged <- fly_dbfile(linked) %in% names(reasons)
   left_out <- data.table::data.table(id = as.character(linked$id)[in_damaged], reason = unname(reasons[fly_dbfile(linked)[in_damaged]]))
@@ -548,14 +547,13 @@ load_linked <- function(linked, monitor, params, sd_nights = NULL, progress_file
     if (nrow(problems) > 0) {
       out$warnings <- paste0("Loaded as if it had no SD: ", paste0(basename(problems$dbfile), ", ", problems$problem, collapse = "; "), ".")
     }
-    out$warnings <- c(missing, out$warnings)
     return(out)
   }
   report_progress(progress_file, "Aligning the recordings on the SD", value = 1)
   dt <- align_sd_nights(dt, sd_nights)
   out$alignment <- attr(dt, "sd_alignment")
   out$lost <- attr(dt, "sd_lost")
-  out$warnings <- c(missing, alignment_warnings(out$alignment))
+  out$warnings <- alignment_warnings(out$alignment)
   if (nrow(dt) == 0) stop("no data is left after aligning the recordings on the SD")
   data.table::setattr(dt, "sd_alignment", NULL)
   data.table::setattr(dt, "sd_lost", NULL)

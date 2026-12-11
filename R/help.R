@@ -136,8 +136,7 @@ help_scoring <- function() {
       list("Annotations", tagList(
         tags$b("sleep annotation"), ": the moving and asleep variables (always needed). ",
         tags$b("SD in-progress annotation"), ": the sd_on variable, TRUE while the sleep deprivation is running. ",
-        tags$b("distance annotation"), ": the distance moved in each window. ",
-        tags$b("Microbehavior annotation"), ": small movements (e.g. grooming) detected while the fly is otherwise asleep."
+        tags$b("distance annotation"), ": the distance moved in each window."
       )),
       list("Curate", "Discard minutes with too little tracking data (20 positions or fewer per minute), typically when the fly was not detected.")
     )),
