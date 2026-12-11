@@ -134,9 +134,9 @@ help_scoring <- function() {
            "A window is scored as moving if, between two consecutive frames, the fly moved more than this fraction of the tube width. Lower values detect smaller movements (less sleep); higher values ignore them (more sleep). Default 0.0048."),
       list("Minimum time immobile", "Time (s) a fly must stay immobile to be considered asleep. 300 s is the standard 5 minute rule."),
       list("Annotations", tagList(
-        tags$b("sleep annotation"), ": the moving and asleep variables (always needed). ",
-        tags$b("SD in-progress annotation"), ": the sd_on variable, TRUE while the sleep deprivation is running. ",
-        tags$b("distance annotation"), ": the distance moved in each window."
+        "Always the same two: the ", tags$b("sleep annotation"), " (the moving and asleep variables) and the ",
+        tags$b("SD in-progress annotation"), " (sd_on, TRUE while the sleep deprivation is running). ",
+        "The distance moved is in the movement columns (Compute movement columns in the Load tab)."
       )),
       list("Curate", "Discard minutes with too little tracking data (20 positions or fewer per minute), typically when the fly was not detected.")
     )),

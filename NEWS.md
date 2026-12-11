@@ -1,8 +1,8 @@
 fslretho 3.16.2
 ---------------------------------------------------------------------
 
-* The Microbehavior annotation is removed: it needs a `body_movement` column, which our ethoscopes do not record, so it could never be computed. It is no longer in the Annotations of the scoring parameters (Load tab) nor in the help, and its code is gone (with the warning of 3.16.1 about it). The sleep, distance and SD in-progress annotations load together as in 3.16.1.
-* A session saved with the Microbehavior annotation opens without error: its `microbehavior` column (and `micromovement` when it came from that annotation, i.e. without the distance annotation) is left out, and a message says so once. The saved file is not changed.
+* The Microbehavior and distance annotations are removed. The Microbehavior one needs a `body_movement` column, which our ethoscopes do not record, so it could never be computed; the distance moved is in the movement columns (Compute movement columns in the Load tab), so the distance annotation (`sum_movement`, `micromovement`) is not needed. The annotations are now always the sleep and SD in-progress ones (the default before): the scoring parameters show them as a fixed line instead of a list to choose from, and the help says so. Their code is gone, with the warning of 3.16.1 about Microbehavior and the combination of several annotations for scopr (only the sleep annotation goes to scopr; SD in-progress is computed after). The scorings in the cache are used as before.
+* A session saved with the Microbehavior or the distance annotation opens without error: their columns (`microbehavior`, `sum_movement`, `micromovement`) are left out, and one message says which. The saved file is not changed.
 
 fslretho 3.16.1
 ---------------------------------------------------------------------

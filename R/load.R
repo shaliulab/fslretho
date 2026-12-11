@@ -1,7 +1,8 @@
 #' Columns kept from the ethoscope data after scoring
 #' @noRd
 COLUMNS_TO_KEEP <- c(
-  "t", "x", "y", "max_velocity", "max_distance", "sum_distance", "n_points", "midline_crosses", "body_movement", "micromovement", "interactions",
+  # micromovement and microbehavior: of the annotations removed in 3.16.2, never there now; kept, as part of scopr's cache key
+  "t", "x", "y", "max_velocity", "max_distance", "sum_distance", "n_points", "midline_crosses", "body_movement", "micromovement", "microbehavior", "interactions",
   "beam_crosses", "moving", "asleep", "is_interpolated"
 )
 
@@ -41,8 +42,6 @@ load_ethoscope_data <- function(metadata, params, progress_file = NULL) {
       params$FUN <- if (!all(after)) fun[!after]
     }
   }
-  # with intervals, load_ethoscope_sd combines them
-  if (is.null(params$intervals)) params$FUN <- combine_annotations(params$FUN)
   run <- function(metadata) do.call(load, c(
     list(
       metadata = metadata,
@@ -81,7 +80,6 @@ load_ethoscope_data <- function(metadata, params, progress_file = NULL) {
     dt <- parse_sd_daterange(dt)
     dt[, sd_on := t > xmv(start_sd) & t < xmv(end_sd)]
   }
-  dt <- integrate_annotations(dt)
   # file_info is a list column; simplify it so the dataset can be saved
   dt <- behavr::simplify_behavr(dt, meta = TRUE)
   data.table::setattr(dt, "fsl_damaged", damaged)

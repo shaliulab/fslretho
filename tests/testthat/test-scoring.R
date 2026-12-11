@@ -10,8 +10,8 @@ test_that("SD parameters are only passed when requested", {
     p <- session$returned()
     expect_null(p$intervals)
     expect_null(p$min_time_immobile_sd)
-    # sleepr::sleep_annotation with sum_distance (3.14.0)
-    expect_identical(p$FUN, list(fsl_sleep_annotation))
+    # sleepr::sleep_annotation with sum_distance (3.14.0), and the SD in-progress annotation: fixed since 3.16.2
+    expect_identical(p$FUN, list(fsl_sleep_annotation, sd_inprogress_annotation))
 
     session$setInputs(differentiate_SD = TRUE)
     p <- session$returned()

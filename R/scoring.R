@@ -52,12 +52,9 @@ scoringParamsUI <- function(id) {
       class = "fsl-scoring-col",
       tags$h4("Default parameters"),
       scoringInputs(ns),
-      selectizeInput(
-        ns("FUN"), label = "Annotations",
-        choices = names(ANNOTATIONS),
-        selected = c("sleep annotation", "SD in-progress annotation"),
-        multiple = TRUE, width = "100%"
-      ),
+      # always the sleep and SD in-progress annotations (the others were removed in 3.16.2)
+      tags$div(class = "fsl-annotations", tags$label("Annotations"),
+               tags$p(class = "fsl-annotations-fixed", "sleep annotation (moving, asleep) and SD in-progress annotation (sd_on)")),
       checkboxInput(ns("curate"), label = "Discard windows with too little tracking data (curate)", value = TRUE),
       # only with the movement columns (switch of the Load tab), which midline_crosses is one of
       conditionalPanel(
@@ -122,7 +119,7 @@ scoringParamsServer <- function(id) {
           min_time_immobile = req(input$min_time_immobile),
           time_window_length = req(input$time_window_length),
           curate = isTRUE(input$curate),
-          FUN = unname(ANNOTATIONS[req(input$FUN)])
+          FUN = unname(ANNOTATIONS)
         )
         # only passed when changed, so the results cached with the default are reused
         masking <- function(value) if (is.null(value) || is.na(value)) DEFAULT_MASKING_DURATION else value

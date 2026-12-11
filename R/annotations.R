@@ -32,14 +32,6 @@ attr(sd_inprogress_annotation, "use_meta") <- function() {
   TRUE
 }
 
-integrate_annotations <- function(data) {
-
-  if (all(c("micromovement", "asleep") %in% colnames(data))) {
-    data[, micromovement := micromovement & asleep]
-  }
-  return(data)
-}
-
 #' Distance moved between consecutive frames, as a fraction of the width of the region of interest (ROI)
 #'
 #' The ethoscope stores, for every frame, xy_dist_log10x1000: 1000 * log10(1 / w + d), truncated to a whole number, where w
@@ -219,9 +211,9 @@ attr(fsl_sleep_annotation, "parameters") <- function(motion_detector_FUN = fsl_m
 ANNOTATIONS <- list(
   # sleepr::sleep_annotation, with sum_distance (since version 3.14.0)
   `sleep annotation` = fsl_sleep_annotation,
-  `distance annotation` = sleepr::sum_movement_detector,
   `SD in-progress annotation` = sd_inprogress_annotation
-  # the Microbehavior annotation was removed in 3.16.2: it needs body_movement, which our ethoscopes do not record
+  # removed in 3.16.2: the Microbehavior annotation (it needs body_movement, which our ethoscopes do not record) and the
+  # distance annotation (sum_movement, micromovement: the movement columns of the Load tab cover it)
 )
 
 
@@ -249,68 +241,36 @@ parse_sd_daterange <- function(dt) {
   dt
 }
 
-#' Parameters of an annotation function, as scopr reads them (its parameters attribute)
+#' Columns of the annotations removed in 3.16.2, as they may be in the data of a saved session
 #' @noRd
-annotation_parameters <- function(FUN) {
-  p <- attr(FUN, "parameters")
-  if (is.function(p)) as.character(p())
-}
+REMOVED_ANNOTATIONS <- list(
+  `Microbehavior annotation` = c("microbehavior", "micromovement"),
+  `distance annotation` = c("sum_movement", "micromovement")
+)
 
-#' Several annotations as one function for scopr
-#'
-#' scopr (load_row) gathers the parameters of the annotations with sapply, which gives a list when they have different
-#' numbers of parameters (the sleep annotation has 7, the distance one 1): then every fly failed with "invalid subscript
-#' type 'list'". The annotations are run here instead, each with its own parameters, and merged by id and t, as scopr
-#' (annotate_single_roi) does with a list of them, keeping every window of the first one.
-#' @param FUN annotation function, or list of them (NULL: none)
-#' @return a function, or NULL
-#' @noRd
-combine_annotations <- function(FUN) {
-  if (is.null(FUN) || is.function(FUN)) return(FUN)
-  FUN <- unname(FUN)
-  if (length(FUN) == 0) return(NULL)
-  # one annotation: as before (a list of one, the same cache key)
-  if (length(FUN) == 1) return(FUN)
-  parameters <- lapply(FUN, annotation_parameters)
-  combined <- function(data, ...) {
-    args <- list(...)
-    out <- lapply(seq_along(FUN), function(i) {
-      # the same arguments scopr (get_func_args) would give it
-      a <- if (is.null(parameters[[i]])) args else args[intersect(parameters[[i]], names(args))]
-      do.call(FUN[[i]], c(a, list(data = data)))
-    })
-    out <- Filter(function(d) !is.null(d) && nrow(d) > 0, out)
-    if (length(out) == 0) return(NULL)
-    Reduce(function(x, y) {
-      # every window of the first annotation (the sleep one) is kept
-      merge(x, y[, c("id", "t", setdiff(colnames(y), colnames(x))), with = FALSE], by = c("id", "t"), all.x = TRUE)
-    }, out)
-  }
-  attr(combined, "parameters") <- function(...) unique(unlist(parameters))
-  attr(combined, "variables") <- function() {
-    unique(unlist(lapply(FUN, function(f) if (is.function(attr(f, "variables"))) attr(f, "variables")())))
-  }
-  combined
-}
-
-#' Sessions saved with the Microbehavior annotation (removed in 3.16.2): its columns are dropped
+#' Sessions saved with the Microbehavior or the distance annotation (removed in 3.16.2): their columns are dropped
 #' @param data behavr table of a session
-#' @return the table without microbehavior (and without micromovement when it came from that annotation, i.e. without the
-#'   distance annotation's sum_movement); attribute fsl_dropped: the columns dropped
+#' @return the table without those columns; attributes fsl_dropped (the columns dropped) and fsl_dropped_annotations
 #' @noRd
-drop_microbehavior <- function(data) {
-  if (is.null(data) || !"microbehavior" %in% names(data)) return(data)
-  drop <- c("microbehavior", if (!"sum_movement" %in% names(data)) intersect("micromovement", names(data)))
+drop_removed_annotations <- function(data) {
+  if (is.null(data)) return(data)
+  had <- names(REMOVED_ANNOTATIONS)[vapply(REMOVED_ANNOTATIONS, function(cols) cols[1] %in% names(data), logical(1))]
+  drop <- intersect(unique(unlist(REMOVED_ANNOTATIONS)), names(data))
+  if (length(drop) == 0) return(data)
   # a copy: a table read from a session file is not over-allocated, := would not change it in place
   data <- data.table::copy(data)
   data[, (drop) := NULL]
   data.table::setattr(data, "fsl_dropped", drop)
+  data.table::setattr(data, "fsl_dropped_annotations", had)
   data
 }
 
-#' The message shown once when a session had Microbehavior columns
+#' The message shown once when a session had columns of the removed annotations
 #' @noRd
-microbehavior_dropped_message <- function(dropped) {
-  sprintf("This session was loaded with the Microbehavior annotation, which was removed in 3.16.2 (our ethoscopes do not record body_movement): its column%s %s %s left out.",
-          if (length(dropped) > 1) "s" else "", paste(dropped, collapse = " and "), if (length(dropped) > 1) "are" else "is")
+removed_annotations_message <- function(dropped, annotations) {
+  what <- if (length(annotations) > 0) paste0("the ", paste(annotations, collapse = " and the "), ", which ",
+                                             if (length(annotations) > 1) "were" else "was", " removed in 3.16.2")
+          else "annotations removed in 3.16.2"
+  sprintf("This session was scored with %s: its column%s %s %s left out.", what, if (length(dropped) > 1) "s" else "",
+          paste(dropped, collapse = ", "), if (length(dropped) > 1) "are" else "is")
 }

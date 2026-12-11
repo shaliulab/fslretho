@@ -185,14 +185,16 @@ sessionsServer <- function(id, loaded, user = reactive(NULL), restore_selection 
         safely(context = "loading the session", {
           s <- parse_session_value(input$session)
           d <- readRDS(file.path(sessions_dir(s$where, user()), paste0(s$name, ".rds")))
-          d$data <- rename_old_columns(d$data)
-          # the Microbehavior annotation was removed in 3.16.2
-          d$data <- drop_microbehavior(d$data)
+          # the Microbehavior and distance annotations were removed in 3.16.2
+          d$data <- drop_removed_annotations(d$data)
           dropped <- attr(d$data, "fsl_dropped")
           if (length(dropped) > 0) {
+            showNotification(removed_annotations_message(dropped, attr(d$data, "fsl_dropped_annotations")),
+                             type = "warning", duration = NULL)
             data.table::setattr(d$data, "fsl_dropped", NULL)
-            showNotification(microbehavior_dropped_message(dropped), type = "warning", duration = NULL)
+            data.table::setattr(d$data, "fsl_dropped_annotations", NULL)
           }
+          d$data <- rename_old_columns(d$data)
           set_dataset(output_rv, d$data, d$name, d$query)
           use_session(s$name, d$data, d$name, d$query)
           if (has_double_sd_scoring(d$data)) {

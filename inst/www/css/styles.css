@@ -1293,3 +1293,6 @@ html[data-theme="dark"] .fsl-plot-menu-item:hover, html[data-theme="dark"] .fsl-
 html[data-theme="dark"] .fsl-plot-menu-hint {
   color: var(--fsl-muted, #aaa);
 }
+
+/* 3.16.2: the annotations are fixed (sleep and SD in-progress) */
+.fsl-annotations-fixed { margin: 0 0 10px; opacity: 0.8; }
