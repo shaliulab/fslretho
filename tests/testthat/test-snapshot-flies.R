@@ -249,15 +249,26 @@ test_that("the circles: coloured by asleep, no ROI number; every visible ROI a h
                                   frame_x = c(489, 182), frame_y = c(365, 448), state = c("asleep", "awake"))
   html <- as.character(tags$svg(fly_circles(flies, banner = 40)))
   expect_equal(lengths(regmatches(html, gregexpr('class="fsl-shot-circle"', html))), 2)
-  expect_match(html, 'cx="489" cy="405" r="11.5" class="fsl-shot-circle" stroke="#56B4E9"', fixed = TRUE)
-  expect_match(html, 'cx="182" cy="488" r="12" class="fsl-shot-circle" stroke="#E69F00"', fixed = TRUE)
+  expect_match(html, 'cx="489" cy="405" r="11.5" class="fsl-shot-circle" fill="none" stroke="#56B4E9" stroke-width="3" style="fill:none;stroke:#56B4E9;stroke-width:3;"></circle>', fixed = TRUE)
+  expect_match(html, 'cx="182" cy="488" r="12" class="fsl-shot-circle" fill="none" stroke="#E69F00" stroke-width="3" style="fill:none;stroke:#E69F00;stroke-width:3;"></circle>', fixed = TRUE)
+  # 3.17.2: fill, stroke and dashes are attributes, not only in styles.css: with an older stylesheet cached by the
+  # browser the circles stay outlines (the default fill of svg is black)
+  expect_match(html, 'class="fsl-shot-halo" fill="none" stroke="#000000" stroke-opacity="0.65" stroke-width="6" style="fill:none;stroke:#000000;stroke-opacity:0.65;stroke-width:6;"></circle>', fixed = TRUE)
+  expect_false(grepl("<circle(?![^>]*fill=\"none\")", html, perl = TRUE))
   expect_match(html, 'class="fsl-shot-fly fsl-shot-asleep" data-roi="1" data-state="asleep"', fixed = TRUE)
   # no ROI number next to them
   expect_false(grepl("<text", html))
   # without a state: unknown (grey, dashed by its class)
   html <- as.character(tags$svg(fly_circles(flies[, !"state"])))
   expect_equal(lengths(regmatches(html, gregexpr('data-state="unknown"', html))), 2)
-  expect_match(html, 'stroke="#A0A0A0"', fixed = TRUE)
+  expect_match(html, 'stroke="#A0A0A0" stroke-width="3" stroke-dasharray="4 3"', fixed = TRUE)
+  expect_match(html, 'stroke-width="6" stroke-dasharray="4 3" style="fill:none;stroke:#000000;stroke-opacity:0.65;stroke-width:6;stroke-dasharray:4 3;"', fixed = TRUE)
+  expect_false(grepl("<circle(?![^>]*fill=\"none\")", html, perl = TRUE))
+  # the legend too
+  html <- as.character(fly_state_legend())
+  expect_equal(lengths(regmatches(html, gregexpr('fill="none"', html))), 6)
+  expect_equal(lengths(regmatches(html, gregexpr('style="fill:none;', html))), 6)
+  expect_equal(lengths(regmatches(html, gregexpr('stroke-dasharray="4 3"', html))), 2)
   # in the snapshot shown
   jpg <- file.path(tempdir(), "7_1000.jpg")
   writeBin(as.raw(c(0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x03, 0xE8, 0x05, 0x00, rep(0, 20))), jpg) # 1280 x 1000
@@ -281,7 +292,10 @@ test_that("the circles: coloured by asleep, no ROI number; every visible ROI a h
   html <- shot(flies = flies, tips = tips)
   # every ROI is a target, ROI 2 too (no circle), with its rectangle
   expect_equal(count(html, 'class="fsl-shot-roi-hit"'), 3)
-  expect_match(html, 'x="177" y="432" width="392" height="42" class="fsl-shot-roi-hit" data-roi="2"', fixed = TRUE)
+  expect_match(html, paste0('x="177" y="432" width="392" height="42" class="fsl-shot-roi-hit" data-roi="2" ',
+                            'fill="#ffffff" fill-opacity="0.001" stroke="none" pointer-events="all" style="fill:#ffffff;fill-opacity:0.001;pointer-events:all;"></rect>'), fixed = TRUE)
+  # every svg shape is transparent or an outline without the stylesheet, except the black of blacked-out ROIs
+  expect_false(grepl('<(circle|rect)(?![^>]*fill="(none|#ffffff|black)")', html, perl = TRUE))
   expect_match(html, '<div class="fsl-shot-info-item" data-roi="2">', fixed = TRUE)
   # the panel after the picture and the legend, before the line about the stimulator
   expect_true(regexpr("fsl-shot-frame", html) < regexpr("fsl-shot-legend", html) &&
@@ -327,4 +341,21 @@ test_that("the switches: off by default", {
   }
   expect_match(ui, "Show flies", fixed = TRUE)
   expect_match(ui, "Show metadata on hover", fixed = TRUE)
+})
+
+test_that("3.17.2: the files of the app are loaded with the version of the app in their URL (no older copy from the cache)", {
+  v <- as.character(utils::packageVersion("fslretho"))
+  expect_equal(fsl_asset("css/styles.css"), paste0("fslretho/css/styles.css?v=", v))
+  r <- htmltools::renderTags(tagList(get_body(), header_title()))
+  html <- paste(r$head, r$html)
+  for (f in c("css/styles.css", "js/my_javascript.js", "static/icons/favicon.ico", "static/icons/favicon.png", "static/logos/logo1.png"))
+    expect_match(html, paste0('"fslretho/', f, "?v=", v, '"'), fixed = TRUE)
+  urls <- unlist(regmatches(html, gregexpr('"fslretho/[^"]+"', html)))
+  expect_true(length(urls) >= 8)
+  expect_true(all(grepl(paste0("\\?v=", v, '"$'), urls)))
+  # no URL of a file of the app written without fsl_asset in the code
+  src <- test_path("..", "..", "R")
+  skip_if_not(dir.exists(src))
+  code <- unlist(lapply(list.files(src, pattern = "[.]R$", full.names = TRUE), readLines), use.names = FALSE)
+  expect_equal(grep('"fslretho/[a-z]', code, value = TRUE), character(0))
 })

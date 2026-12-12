@@ -30,7 +30,7 @@ welcomePageUI <- function(id) {
       shinydashboard::box(
         width = NULL, title = "Tour of the application",
         # recorded with inst/tour/record_tour.js
-        tags$video(src = "fslretho/static/fslretho3-tour.mp4", type = "video/mp4", controls = "controls", width = "100%")
+        tags$video(src = fsl_asset("static/fslretho3-tour.mp4"), type = "video/mp4", controls = "controls", width = "100%")
       )
     )
   )

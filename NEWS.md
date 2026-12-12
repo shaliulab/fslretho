@@ -1,3 +1,9 @@
+fslretho 3.17.2
+---------------------------------------------------------------------
+
+* Snapshot viewer: with the stylesheet and script of 3.17.0 still cached by the browser, every fly circle and ROI was filled black and hovering always showed "Hover a fly to see its metadata". The circles, their halos (and those of the legend) and the ROI hover targets now carry their fill, stroke, dashes and pointer-events on themselves (as svg attributes and in their style attribute, which also wins over the rules of an older stylesheet, e.g. the orange circles of 3.17.0), so they are outlines in the colour of their state and transparent targets whatever stylesheet the browser has; styles.css only styles the hover.
+* The files of the app (styles.css, my_javascript.js, the icons, logos, the help figure and the tour video) are loaded with the version of the app in their URL (e.g. css/styles.css?v=3.17.2), so after each release browsers load them again instead of using an older copy from their cache.
+
 fslretho 3.17.1
 ---------------------------------------------------------------------
 

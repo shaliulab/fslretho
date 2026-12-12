@@ -1300,14 +1300,10 @@ html[data-theme="dark"] .fsl-plot-menu-hint {
 /* 3.17.0: snapshot viewer, the flies (Show flies) and their metadata on hover */
 .fsl-shot-switches { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; margin: 4px 0 8px; }
 .fsl-shot-switches .material-switch { margin: 0; }
-/* 3.17.1: the circles take their colour from their stroke attribute (asleep, awake, unknown: FLY_STATE_COLOURS), over a
-   dark halo; unknown is also dashed, so it does not rest on colour alone */
-.fsl-shot-circle { fill: none; stroke-width: 3; }
-.fsl-shot-halo { fill: none; stroke: rgba(0, 0, 0, 0.65); stroke-width: 6; }
-.fsl-shot-unknown .fsl-shot-circle, .fsl-shot-unknown .fsl-shot-halo, .fsl-shot-legend-unknown,
-.fsl-shot-legend-unknown-halo { stroke-dasharray: 4 3; }
-/* Show metadata on hover: the whole ROI is the target */
-.fsl-shot-roi-hit { fill: rgba(255, 255, 255, 0.001); stroke: none; pointer-events: all; cursor: help; }
+/* 3.17.2: the circles, their halos and the ROI hover targets carry their fill, stroke and pointer-events as svg
+   attributes and inline style (fly_ring, roi_hover_areas), so they are drawn right even with an older copy of this file cached;
+   only the hover styling is here */
+.fsl-shot-roi-hit { cursor: help; }
 .fsl-shot-roi-hit.fsl-shot-hovered { stroke: #ffd700; stroke-width: 3; }
 .fsl-shot-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin: 6px 0 0; font-size: 12.5px; }
 .fsl-shot-legend-item { display: inline-flex; align-items: center; gap: 6px; }

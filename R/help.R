@@ -221,7 +221,7 @@ help_binning <- function() {
       "with the differences numbered. The bins here are 5 minutes long to keep it small."
     ),
     tags$img(
-      src = "fslretho/static/p_wake_doze.svg", class = "fsl-help-figure",
+      src = fsl_asset("static/p_wake_doze.svg"), class = "fsl-help-figure",
       alt = "P(Wake) and P(Doze): the method of Wiggin et al. 2020 next to the one of FSLRetho"
     ),
     tags$p(

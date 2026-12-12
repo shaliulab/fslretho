@@ -5,6 +5,12 @@ SIDEBAR_WIDTH <- 320
 #' @noRd
 app_version <- function() as.character(utils::packageVersion("fslretho"))
 
+#' URL of a file of the app (inst/www, served under fslretho/), with the version of the app as query (?v=3.17.2), so
+#' that each release makes the browsers load it again instead of using a copy of an older version from their cache
+#' @param path path in inst/www, e.g. "css/styles.css"
+#' @noRd
+fsl_asset <- function(path) paste0("fslretho/", path, "?v=", app_version())
+
 #' Name of the app with its major version, e.g. FSLRetho v3
 #' @noRd
 app_title <- function() paste0("FSLRetho v", sub("\\..*", "", app_version()))
@@ -33,9 +39,9 @@ version_label <- function(commit = app_commit()) {
 header_title <- function() {
   tags$span(
     class = "fsl-title",
-    tags$img(src = "fslretho/static/icons/favicon.png", alt = "FSLRetho", class = "fsl-logo"),
-    tags$img(src = "fslretho/static/logos/logo1.png", alt = "KU Leuven", class = "fsl-logo"),
-    tags$img(src = "fslretho/static/logos/logo2.png", alt = "VIB", class = "fsl-logo"),
+    tags$img(src = fsl_asset("static/icons/favicon.png"), alt = "FSLRetho", class = "fsl-logo"),
+    tags$img(src = fsl_asset("static/logos/logo1.png"), alt = "KU Leuven", class = "fsl-logo"),
+    tags$img(src = fsl_asset("static/logos/logo2.png"), alt = "VIB", class = "fsl-logo"),
     app_title()
   )
 }
@@ -107,11 +113,11 @@ get_body <- function() {
     shinybusy::add_busy_bar(color = "#FF0000"),
     tags$head(
       # icon shown next to the page title in browser tabs and bookmarks
-      tags$link(rel = "icon", type = "image/x-icon", href = "fslretho/static/icons/favicon.ico"),
-      tags$link(rel = "icon", type = "image/png", sizes = "512x512", href = "fslretho/static/icons/favicon.png"),
-      tags$link(rel = "apple-touch-icon", sizes = "180x180", href = "fslretho/static/icons/apple-touch-icon.png"),
-      tags$link(rel = "stylesheet", type = "text/css", href = "fslretho/css/styles.css"),
-      tags$script(src = "fslretho/js/my_javascript.js")
+      tags$link(rel = "icon", type = "image/x-icon", href = fsl_asset("static/icons/favicon.ico")),
+      tags$link(rel = "icon", type = "image/png", sizes = "512x512", href = fsl_asset("static/icons/favicon.png")),
+      tags$link(rel = "apple-touch-icon", sizes = "180x180", href = fsl_asset("static/icons/apple-touch-icon.png")),
+      tags$link(rel = "stylesheet", type = "text/css", href = fsl_asset("css/styles.css")),
+      tags$script(src = fsl_asset("js/my_javascript.js"))
     ),
     shinydashboard::tabItems(
       tab("welcome", welcomePageUI("welcome")),

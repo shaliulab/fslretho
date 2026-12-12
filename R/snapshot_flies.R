@@ -374,6 +374,24 @@ fly_asleep_text <- function(sleep, loaded = TRUE) {
          sprintf("unknown (%s)", sleep$why %||% "no score"))
 }
 
+#' One ring (circle without fill) of fly_circles or of the legend: the halo (dark, wider) or the coloured circle,
+#' dashed when the state is unknown. Everything is on the circle itself, as attributes and in its style attribute (which
+#' also wins over the rules of a stylesheet): a browser that still has the stylesheet of an older version cached draws
+#' outlines in the right colour, not the default black fill of svg nor the orange circles of 3.17.0
+#' @noRd
+fly_ring <- function(cx, cy, r, state, class, halo = FALSE) {
+  look <- list(
+    fill = "none",
+    stroke = if (halo) "#000000" else FLY_STATE_COLOURS[[state]],
+    `stroke-opacity` = if (halo) "0.65",
+    `stroke-width` = if (halo) "6" else "3",
+    `stroke-dasharray` = if (identical(state, "unknown")) "4 3"
+  )
+  look <- Filter(Negate(is.null), look)
+  do.call(tags$circle, c(list(cx = cx, cy = cy, r = r, class = class), look,
+                         list(style = paste0(names(look), ":", unlist(look), ";", collapse = ""))))
+}
+
 #' Circles around the flies of a snapshot, for the svg of snapshot_with_rois, coloured by whether the fly is asleep
 #' (FLY_STATE_COLOURS; dashed when unknown), over a dark halo so they are seen on any picture
 #' @param flies flies_at of the snapshot, with a column state ("asleep", "awake" or "unknown"; unknown without it)
@@ -387,8 +405,8 @@ fly_circles <- function(flies, banner = 0) {
     r <- fly_circle_radius(f$w, f$h)
     tags$g(
       class = paste0("fsl-shot-fly fsl-shot-", state[i]), `data-roi` = f$roi, `data-state` = state[i],
-      tags$circle(cx = f$frame_x, cy = f$frame_y + banner, r = r, class = "fsl-shot-halo"),
-      tags$circle(cx = f$frame_x, cy = f$frame_y + banner, r = r, class = "fsl-shot-circle", stroke = FLY_STATE_COLOURS[[state[i]]])
+      fly_ring(f$frame_x, f$frame_y + banner, r, state[i], "fsl-shot-halo", halo = TRUE),
+      fly_ring(f$frame_x, f$frame_y + banner, r, state[i], "fsl-shot-circle")
     )
   })
 }
@@ -399,7 +417,12 @@ fly_circles <- function(flies, banner = 0) {
 roi_hover_areas <- function(rois, banner = 0) {
   lapply(seq_len(nrow(rois)), function(i) {
     r <- rois[i]
-    tags$rect(x = r$x, y = r$y + banner, width = r$w, height = r$h, class = "fsl-shot-roi-hit", `data-roi` = r$roi_value)
+    # fill and pointer-events on the rect itself (attributes and style): with a stylesheet of an older version still
+    # cached by the browser, it is transparent (not the default black fill of svg) and still takes the hover. The stroke
+    # only as attribute, so the outline of the hovered ROI (styles.css) shows
+    tags$rect(x = r$x, y = r$y + banner, width = r$w, height = r$h, class = "fsl-shot-roi-hit", `data-roi` = r$roi_value,
+              fill = "#ffffff", `fill-opacity` = "0.001", stroke = "none", `pointer-events` = "all",
+              style = "fill:#ffffff;fill-opacity:0.001;pointer-events:all;")
   })
 }
 
@@ -410,8 +433,8 @@ fly_state_legend <- function() {
     tags$span(
       class = "fsl-shot-legend-item",
       tags$svg(width = 16, height = 16, viewBox = "0 0 16 16", `aria-hidden` = "true",
-               tags$circle(cx = 8, cy = 8, r = 6, class = paste0("fsl-shot-halo fsl-shot-legend-", state, "-halo")),
-               tags$circle(cx = 8, cy = 8, r = 6, class = paste0("fsl-shot-circle fsl-shot-legend-", state), stroke = FLY_STATE_COLOURS[[state]])),
+               fly_ring(8, 8, 6, state, paste0("fsl-shot-halo fsl-shot-legend-", state, "-halo"), halo = TRUE),
+               fly_ring(8, 8, 6, state, paste0("fsl-shot-circle fsl-shot-legend-", state))),
       label
     )
   }
