@@ -355,8 +355,9 @@ $(document).on('shiny:bound', function (e) {
   window.addEventListener('resize', close);
 })();
 
-// 3.17.0: snapshot viewer, Show metadata on hover: hovering a circle shows its fly in the panel right under the snapshot
-// (fly_info_panel holds the text of every fly; one is visible at a time, the placeholder when no fly is hovered)
+// 3.17.0: snapshot viewer, Show metadata on hover: hovering an ROI (3.17.1: anywhere in it) shows it in the panel right
+// under the snapshot (fly_info_panel holds the text of every ROI; one is visible at a time, the placeholder when none is
+// hovered)
 (function () {
   function show(shot, roi) {
     var panel = $(shot).find('.fsl-shot-info');
@@ -366,13 +367,13 @@ $(document).on('shiny:bound', function (e) {
     panel.children('.fsl-shot-info-item').removeClass('fsl-shot-info-active');
     item.addClass('fsl-shot-info-active');
     $(shot).find('.fsl-shot-hovered').removeClass('fsl-shot-hovered');
-    if (roi !== null) $(shot).find('.fsl-shot-fly[data-roi="' + roi + '"]').addClass('fsl-shot-hovered');
+    if (roi !== null) $(shot).find('.fsl-shot-roi-hit[data-roi="' + roi + '"]').addClass('fsl-shot-hovered');
   }
-  $(document).on('mouseenter', '.fsl-shot-hoverable', function () {
+  $(document).on('mouseenter', '.fsl-shot-roi-hit', function () {
     var shot = $(this).closest('.fsl-shot')[0];
     if (shot) show(shot, this.getAttribute('data-roi'));
   });
-  $(document).on('mouseleave', '.fsl-shot-hoverable', function () {
+  $(document).on('mouseleave', '.fsl-shot-roi-hit', function () {
     var shot = $(this).closest('.fsl-shot')[0];
     if (shot) show(shot, null);
   });

@@ -152,81 +152,160 @@ test_that("the positions found are kept in the cache folder of the snapshots, an
   expect_equal(snapshot_file_t(c("/x/12_150354.jpg", "3_1000.jpg")), c(150354, 1000))
 })
 
-test_that("the tooltip: the metadata of the loaded fly of the ROI, or not loaded; position and time", {
+test_that("the panel text: the ROI, asleep, position and time first, then the metadata of the loaded fly", {
   dbfile <- tempfile(fileext = ".db")
   file.create(dbfile)
   meta <- data.table::data.table(id = c("a|01", "a|02"), region_id = c(1L, 2L), genotype = c("wt", "mut"), sex = "F",
                                  file_info = list(list(path = dbfile), list(path = dbfile)))
   fly <- data.table::data.table(roi = 2L, t = 150354, x = 196, y = 21, w = 13, h = 9, frame_x = 373, frame_y = 413)
   start <- as.numeric(as.POSIXct("2026-12-10 17:26:40", tz = "GMT"))
-  tip <- fly_snapshot_tip(meta, dbfile, fly, start, 392)
+  m <- loaded_fly_meta(meta, dbfile, 2L)
+  expect_equal(m$id, "a|02")
+  sleep <- list(state = "asleep", why = NULL, window = c(19740, 19750))
+  tip <- fly_snapshot_tip(m, 2L, 150354, start, 392, fly = fly, sleep = sleep)
   rows <- stats::setNames(vapply(tip, `[`, character(1), 2), vapply(tip, `[`, character(1), 1))
-  # the ROI, position and time first, then the metadata (id and region_id first)
-  expect_equal(names(rows)[1:8], c("ROI", "x, y (pixels in the frame)", "x, y (in the ROI, fraction of its width)", "t",
+  expect_equal(names(rows)[1:9], c("ROI", "asleep", "x, y (pixels in the frame)", "x, y (in the ROI, fraction of its width)", "t",
                                    "id", "region_id", "genotype", "sex"))
   expect_equal(unname(rows[c("ROI", "id", "region_id", "genotype")]), c("2", "a|02", "2", "mut"))
+  expect_equal(unname(rows["asleep"]), "yes (scoring window from 19740 to 19750 s since ZT0)")
   expect_false("file_info" %in% names(rows))
   expect_equal(unname(rows["x, y (pixels in the frame)"]), "373, 413")
   expect_equal(unname(rows["x, y (in the ROI, fraction of its width)"]), "0.500, 0.054")
   expect_equal(unname(rows["t"]), "150.4 s since the recording started (2026-12-10 17:29:10 GMT)")
-  # the simplified metadata of a dataset (file_info a path) and another recording
+  # awake; unknown with its reason
+  expect_equal(fly_asleep_text(list(state = "awake", window = c(10, 20))), "no (scoring window from 10 to 20 s since ZT0)")
+  expect_equal(fly_asleep_text(list(state = "unknown", why = "the time of the snapshot is outside the data of the fly")),
+               "unknown (the time of the snapshot is outside the data of the fly)")
+  # an ROI without a circle at that time: its ROI and metadata, no position
+  tip <- fly_snapshot_tip(m, 2L, 150354, start, 392, fly = fly[0], sleep = sleep)
+  expect_equal(tip[[3]], c("x, y", "not tracked at this time (no circle)"))
+  expect_equal(tip[[5]], c("id", "a|02"))
+  # the simplified metadata of a dataset (file_info a path); another recording, no data, another ROI: not loaded
   meta2 <- data.table::copy(meta)[, file_info := dbfile]
-  expect_equal(fly_snapshot_tip(meta2, dbfile, fly, start, 392)[[5]], c("id", "a|02"))
-  expect_equal(fly_snapshot_tip(meta, "/other.db", fly, start, 392)[[2]], c("Fly", "not loaded"))
-  expect_equal(fly_snapshot_tip(NULL, dbfile, fly, start, 392)[[2]], c("Fly", "not loaded"))
-  expect_equal(fly_snapshot_tip(meta, dbfile, data.table::copy(fly)[, roi := 7L], start, 392)[[2]], c("Fly", "not loaded"))
+  expect_equal(loaded_fly_meta(meta2, dbfile, 2L)$id, "a|02")
+  expect_null(loaded_fly_meta(meta, "/other.db", 2L))
+  expect_null(loaded_fly_meta(NULL, dbfile, 2L))
+  expect_null(loaded_fly_meta(meta, dbfile, 7L))
+  tip <- fly_snapshot_tip(NULL, 7L, 150354, start, 392, fly = NULL, sleep = list(state = "unknown", why = "fly not loaded"))
+  expect_equal(tip[1:3], list(c("ROI", "7"), c("Fly", "not loaded"), c("asleep", "unknown (fly not loaded)")))
 })
 
-test_that("the circles: one per fly, labelled with its ROI, hoverable only with Show metadata on hover; none for blacked-out ROIs", {
+test_that("asleep at the time of the snapshot: the scoring window that contains it, as in Sleep (scored)", {
+  # 10 s windows, then 30 s windows (an SD scoring), a gap, NA
+  d <- data.table::data.table(t = c(0, 10, 20, 30, 60, 90, 120, 500, 510, 520),
+                              asleep = c(FALSE, TRUE, TRUE, FALSE, TRUE, TRUE, FALSE, NA, TRUE, TRUE))
+  st <- function(t) fly_sleep_state(d, t)
+  expect_equal(st(0)$state, "awake")
+  expect_equal(st(9.99)$state, "awake")
+  expect_equal(st(10)$state, "asleep")
+  expect_equal(st(15)$window, c(10, 20))
+  # the 30 s windows of the SD scoring
+  expect_equal(st(75)$state, "asleep")
+  expect_equal(st(75)$window, c(60, 90))
+  expect_equal(st(35)$window, c(30, 60))
+  # a gap of the data (after 120 + 30), before the first window, after the last one: outside
+  expect_equal(st(200)$state, "unknown")
+  expect_match(st(200)$why, "outside the data of the fly", fixed = TRUE)
+  expect_equal(st(-1)$state, "unknown")
+  expect_equal(st(530)$state, "unknown")
+  expect_equal(st(529.9)$state, "asleep")
+  # not scored
+  expect_equal(st(505)$why, "not scored at this time")
+  expect_equal(fly_sleep_state(d[0], 5)$state, "unknown")
+  expect_equal(fly_sleep_state(d[, .(t)], 5)$why, "no sleep scoring in the data")
+})
+
+test_that("asleep of each ROI from the loaded data: the time of the snapshot in the time of the data (ZT0, SD shift)", {
+  dbfile <- tempfile(fileext = ".db")
+  con <- RSQLite::dbConnect(RSQLite::SQLite(), dbfile)
+  # started at 17:26:40 GMT; ZT0 at 12:00: the data time is the time since the start + 5 h 26 min 40 s = 19600 s
+  RSQLite::dbWriteTable(con, "METADATA", data.frame(
+    field = c("machine_id", "machine_name", "date_time", "frame_width", "frame_height", "selected_options"),
+    value = c("006aaa", "ETHOSCOPE_006", as.numeric(as.POSIXct("2026-12-10 17:26:40", tz = "GMT")), 1280, 960,
+              "{'interactor': {'class': <class 'ethoscope.stimulators.DefaultStimulator'>, 'kwargs': {}, 'args': ()}}")))
+  RSQLite::dbDisconnect(con)
+  meta <- data.table::data.table(id = c("f|01", "f|02"), region_id = c(1L, 2L), reference_hour = 12, sd_shift_days = c(0, 1),
+                                 file_info = list(list(path = dbfile), list(path = dbfile)), key = "id")
+  t <- seq(19600, 19600 + 600, by = 10)
+  raw <- data.table::data.table(id = rep(c("f|01", "f|02"), each = length(t)), t = c(t, t - 86400),
+                                asleep = c(t >= 19900, t < 19900), key = "id")
+  data <- behavr::behavr(raw, meta)
+  # 150.354 s after the start: 19750.354 s since ZT0, the window from 19750
+  s <- snapshot_sleep_states(data, dbfile, 1:3, 150354)
+  expect_equal(names(s), c("1", "2", "3"))
+  expect_equal(s[["1"]]$state, "awake")
+  expect_equal(s[["1"]]$window, c(19750, 19760))
+  # fly 02 is aligned on the SD one day earlier: its times are 86400 s less
+  expect_equal(s[["2"]]$state, "asleep")
+  expect_equal(s[["2"]]$window, c(19750, 19760) - 86400)
+  expect_equal(s[["3"]]$why, "fly not loaded")
+  expect_equal(snapshot_sleep_states(data, dbfile, 1, 450000)[["1"]]$state, "asleep")
+  expect_match(snapshot_sleep_states(data, dbfile, 1, 700000)[["1"]]$why, "outside the data", fixed = TRUE)
+  expect_equal(snapshot_sleep_states(NULL, dbfile, 1, 150354)[["1"]]$why, "fly not loaded")
+})
+
+test_that("the circles: coloured by asleep, no ROI number; every visible ROI a hover target with Show metadata on hover", {
   flies <- data.table::data.table(roi = c(1L, 3L), t = 1000, x = c(312, 5), y = c(27, 6), w = c(13, NA), h = c(9, NA),
-                                  frame_x = c(489, 182), frame_y = c(365, 448))
+                                  frame_x = c(489, 182), frame_y = c(365, 448), state = c("asleep", "awake"))
   html <- as.character(tags$svg(fly_circles(flies, banner = 40)))
-  expect_equal(lengths(regmatches(html, gregexpr("<circle", html))), 2)
-  expect_match(html, 'cx="489" cy="405" r="11.5"', fixed = TRUE)
-  expect_match(html, 'cx="182" cy="488" r="12"', fixed = TRUE)
-  expect_match(html, ">1</text>", fixed = TRUE)
-  expect_match(html, ">3</text>", fixed = TRUE)
-  expect_false(grepl("fsl-shot-hoverable", html))
-  # nothing floats over the picture: the circles carry no text of the fly
-  expect_false(grepl("data-tip", html))
-  expect_match(as.character(tags$svg(fly_circles(flies, 0, hover = TRUE))), 'class="fsl-shot-fly fsl-shot-hoverable" data-roi="3"', fixed = TRUE)
+  expect_equal(lengths(regmatches(html, gregexpr('class="fsl-shot-circle"', html))), 2)
+  expect_match(html, 'cx="489" cy="405" r="11.5" class="fsl-shot-circle" stroke="#56B4E9"', fixed = TRUE)
+  expect_match(html, 'cx="182" cy="488" r="12" class="fsl-shot-circle" stroke="#E69F00"', fixed = TRUE)
+  expect_match(html, 'class="fsl-shot-fly fsl-shot-asleep" data-roi="1" data-state="asleep"', fixed = TRUE)
+  # no ROI number next to them
+  expect_false(grepl("<text", html))
+  # without a state: unknown (grey, dashed by its class)
+  html <- as.character(tags$svg(fly_circles(flies[, !"state"])))
+  expect_equal(lengths(regmatches(html, gregexpr('data-state="unknown"', html))), 2)
+  expect_match(html, 'stroke="#A0A0A0"', fixed = TRUE)
   # in the snapshot shown
   jpg <- file.path(tempdir(), "7_1000.jpg")
   writeBin(as.raw(c(0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x03, 0xE8, 0x05, 0x00, rep(0, 20))), jpg) # 1280 x 1000
   roi_map <- data.table::data.table(roi_value = 1:3, x = 177, y = c(338, 392, 442), w = 392, h = 42)
   stim <- list(class = "RobustSleepDepriver", rois = c(1L, 3L, 5L), date_range = numeric(0), start = 0, frame_height = 960, frame_width = 1280)
   shot <- function(...) as.character(snapshot_with_rois(jpg, roi_map, stim, ...))
-  expect_false(grepl("<circle", shot()))
-  expect_equal(lengths(regmatches(shot(flies = flies), gregexpr("<circle", shot(flies = flies)))), 2)
+  count <- function(html, what) lengths(regmatches(html, gregexpr(what, html, fixed = TRUE)))
+  expect_equal(count(shot(), "fsl-shot-circle"), 0)
+  expect_false(grepl("fsl-shot-legend", shot()))
+  expect_equal(count(shot(flies = flies), 'class="fsl-shot-circle"'), 2)
+  # the legend, with Show flies
+  expect_match(shot(flies = flies), "fsl-shot-legend", fixed = TRUE)
+  expect_match(shot(flies = flies[0]), "fsl-shot-legend", fixed = TRUE)
   # the banner of the date (40 px) moves them down
   expect_match(shot(flies = flies), 'cy="405"', fixed = TRUE)
-  expect_false(grepl("<circle", shot("no_sd", flies = flies)))
-  expect_equal(lengths(regmatches(shot("sd", flies = flies), gregexpr("<circle", shot("sd", flies = flies)))), 2)
-  # the panel: only with Show metadata on hover, after the picture and before the line about the stimulator
-  expect_false(grepl("fsl-shot-info", shot(flies = flies)))
-  tips <- list(list(c("ROI", "1"), c("Fly", "not loaded"), c("t", "1.0 s")),
-               list(c("ROI", "3"), c("t", "1.0 s"), c("id", "x<y"), c("genotype", "w1118")))
+  expect_equal(count(shot("no_sd", flies = flies), 'class="fsl-shot-circle"'), 0)
+  expect_equal(count(shot("sd", flies = flies), 'class="fsl-shot-circle"'), 2)
+  # no hover targets nor panel without Show metadata on hover
+  expect_false(grepl("fsl-shot-roi-hit|fsl-shot-info", shot(flies = flies)))
+  tips <- stats::setNames(lapply(1:3, function(r) list(c("ROI", as.character(r)), c("t", "1.0 s"))), 1:3)
   html <- shot(flies = flies, tips = tips)
-  expect_true(regexpr("fsl-shot-frame", html) < regexpr("fsl-shot-info", html) && regexpr("fsl-shot-info", html) < regexpr("Stimulator:", html))
-  expect_match(html, 'class="fsl-shot-fly fsl-shot-hoverable"', fixed = TRUE)
-  expect_false(grepl("<circle[^>]*title|data-tip", html))
+  # every ROI is a target, ROI 2 too (no circle), with its rectangle
+  expect_equal(count(html, 'class="fsl-shot-roi-hit"'), 3)
+  expect_match(html, 'x="177" y="432" width="392" height="42" class="fsl-shot-roi-hit" data-roi="2"', fixed = TRUE)
+  expect_match(html, '<div class="fsl-shot-info-item" data-roi="2">', fixed = TRUE)
+  # the panel after the picture and the legend, before the line about the stimulator
+  expect_true(regexpr("fsl-shot-frame", html) < regexpr("fsl-shot-legend", html) &&
+                regexpr("fsl-shot-legend", html) < regexpr("fsl-shot-info", html) && regexpr("fsl-shot-info", html) < regexpr("Stimulator:", html))
+  # blacked-out ROIs: not targets, not in the panel
+  html <- shot("no_sd", flies = flies, tips = tips)
+  expect_equal(count(html, 'class="fsl-shot-roi-hit"'), 1)
+  expect_false(grepl('fsl-shot-info-item" data-roi="1"', html, fixed = TRUE))
+  expect_match(html, '<div class="fsl-shot-info-item" data-roi="2">', fixed = TRUE)
 })
 
-test_that("the panel under the snapshot: a placeholder shown first, the text of each fly in the same place", {
-  flies <- data.table::data.table(roi = c(1L, 3L), t = 1000, x = c(312, 5), y = c(27, 6), w = 13, h = 9,
-                                  frame_x = c(489, 182), frame_y = c(365, 448))
+test_that("the panel under the snapshot: a placeholder shown first, the text of each ROI in the same place", {
   meta_rows <- lapply(1:12, function(k) c(paste0("col", k), paste0("v", k)))
-  tips <- list(list(c("ROI", "1"), c("Fly", "not loaded"), c("x, y (pixels in the frame)", "489, 365"), c("t", "1.0 s")),
-               c(list(c("ROI", "3"), c("x, y (pixels in the frame)", "182, 448"), c("t", "1.0 s"), c("id", "x<y")), meta_rows))
-  html <- as.character(fly_info_panel(flies, tips))
-  # the placeholder is the visible item; one item per fly, by ROI
+  tips <- list(`1` = list(c("ROI", "1"), c("Fly", "not loaded"), c("asleep", "unknown (fly not loaded)"), c("t", "1.0 s")),
+               `3` = c(list(c("ROI", "3"), c("asleep", "no"), c("t", "1.0 s"), c("id", "x<y")), meta_rows))
+  html <- as.character(fly_info_panel(tips))
+  # the placeholder is the visible item; one item per ROI
   expect_match(html, '<div class="fsl-shot-info-item fsl-shot-info-empty fsl-shot-info-active">Hover a fly to see its metadata</div>', fixed = TRUE)
   expect_equal(lengths(regmatches(html, gregexpr("fsl-shot-info-active", html))), 1)
   expect_match(html, '<div class="fsl-shot-info-item" data-roi="1">', fixed = TRUE)
   expect_match(html, '<div class="fsl-shot-info-item" data-roi="3">', fixed = TRUE)
-  # the ROI, position and time on top; the metadata under them, in columns when many (13 here); escaped
+  # the ROI, asleep, position and time on top; the metadata under them, in columns when many (13 here); escaped
   expect_match(html, '<div class="fsl-shot-info-head">', fixed = TRUE)
-  expect_match(html, '<b>Fly:</b>\\s+not loaded')
+  expect_match(html, '<b>asleep:</b>\\s+no')
   expect_match(html, 'fsl-shot-info-meta fsl-shot-info-cols', fixed = TRUE)
   expect_match(html, "x&lt;y", fixed = TRUE)
   expect_false(grepl("x<y", html, fixed = TRUE))
@@ -234,8 +313,8 @@ test_that("the panel under the snapshot: a placeholder shown first, the text of 
   roi1 <- regmatches(html, regexpr('(?s)data-roi="1">.*?data-roi="3"', html, perl = TRUE))
   expect_length(roi1, 1)
   expect_false(grepl("fsl-shot-info-meta", roi1))
-  # a snapshot without flies: the placeholder only
-  expect_match(as.character(fly_info_panel(flies_at_empty(), list())), "Hover a fly to see its metadata", fixed = TRUE)
+  # no ROI: the placeholder only
+  expect_match(as.character(fly_info_panel(list())), "Hover a fly to see its metadata", fixed = TRUE)
 })
 
 test_that("the switches: off by default", {

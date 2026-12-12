@@ -324,7 +324,11 @@ help_plots <- function() {
       list("Extract and show", "Extracts the selected snapshots with their date and time, and shows them. Use the slider (or its play button) to go through them. Snapshots already extracted are reused."),
       list("Make .mp4 video", "Downloads a video of the selected snapshots at the chosen frames per second."),
       list("Show flies", paste(
-        "Off by default. Draws an orange circle, labelled with the ROI number, around each fly tracked at the time of the snapshot:",
+        "Off by default. Draws a circle around each fly tracked at the time of the snapshot, coloured by whether the fly is asleep",
+        "then (a legend under the snapshot): sky blue asleep, orange awake, grey and dashed unknown (no loaded fly in that ROI, or",
+        "the time of the snapshot outside its data). Asleep is the value of the loaded fly's scoring window that contains the time",
+        "of the snapshot, as in Sleep (scored): same windows and window length (that of the SD scoring during the SD), and time",
+        "aligned on the SD if the data is. The circle is drawn from",
         "the row of its ROI whose time is exactly that of the snapshot (the snapshot is a tracked frame; in the recordings checked",
         "almost every ROI has one). An ROI without such a row gets no circle. The position is x and y of the .db file, pixels",
         "from the corner of the ROI (x + ROI x, y + ROI y in the frame). The .db file is only read; the positions found are kept",
@@ -332,10 +336,12 @@ help_plots <- function() {
         "snapshots are looked up at once, in the background; more frequent snapshots: only that of the snapshot shown."
       )),
       list("Show metadata on hover", paste(
-        "Off by default; works with Show flies on. A panel right under the snapshot shows the fly whose circle is hovered: its",
-        "ROI, position (in the frame, and in the ROI as in the data) and the time of the snapshot, then the metadata of the",
-        "loaded fly of that ROI (all its columns: id, region_id, genotype...). An ROI whose fly is not loaded says \"not loaded\".",
-        "With no fly hovered the panel says \"Hover a fly to see its metadata\"; it keeps its height, so the page does not move."
+        "Off by default; works with Show flies on. Hover anywhere in an ROI (its rectangle is outlined in gold): a panel right",
+        "under the snapshot shows its ROI, whether its fly is asleep (yes or no, with the scoring window; or why it is unknown),",
+        "the position of the fly (in the frame, and in the ROI as in the data; \"not tracked at this time\" for an ROI without a",
+        "circle) and the time of the snapshot, then the metadata of the loaded fly of that ROI (all its columns: id, region_id,",
+        "genotype...). An ROI whose fly is not loaded says \"not loaded\". With no ROI hovered the panel says \"Hover a fly to",
+        "see its metadata\"; it keeps its height, so the page does not move."
       ))
     )),
     tags$h4("Raw tab"),

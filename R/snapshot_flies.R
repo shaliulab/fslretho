@@ -254,35 +254,105 @@ snapshot_file_t <- function(files) {
   as.numeric(vapply(strsplit(tools::file_path_sans_ext(basename(files)), "_"), `[`, character(1), 2))
 }
 
-#' What the panel under the snapshot says of a fly hovered (Show metadata on hover): its ROI, position and time first (always seen), then the metadata of the loaded fly of
-#' its ROI (or "not loaded", right after the ROI)
+#' The loaded fly of an ROI of a recording: its row of the metadata, or NULL
 #' @param meta metadata of the loaded flies (behavr::meta), or NULL
 #' @param dbfile .db file of the snapshot
-#' @param fly one row of flies_at
+#' @param roi ROI (region_id)
+#' @noRd
+loaded_fly_meta <- function(meta, dbfile, roi) {
+  if (is.null(meta) || nrow(meta) == 0 || !"region_id" %in% names(meta)) return(NULL)
+  paths <- if ("file_info" %in% names(meta)) {
+    vapply(meta$file_info, function(f) as.character(if (is.list(f)) f$path %||% NA_character_ else f)[1], character(1))
+  } else rep(NA_character_, nrow(meta))
+  m <- meta[!is.na(paths) & normalizePath(paths, mustWork = FALSE) == normalizePath(dbfile, mustWork = FALSE) &
+              as.integer(meta$region_id) == as.integer(roi)]
+  if (nrow(m) == 0) NULL else m[1]
+}
+
+#' Colours of the circles (Okabe-Ito: told apart with any colour vision): asleep, awake, and unknown (grey, dashed)
+#' @noRd
+FLY_STATE_COLOURS <- c(asleep = "#56B4E9", awake = "#E69F00", unknown = "#A0A0A0")
+
+#' Is a fly asleep at a time? The asleep value of its scoring window that contains the time, as in Sleep (scored)
+#'
+#' The windows are the rows of the scored data: each starts at its t and lasts until the next one (so the window length of
+#' the SD scoring is used during the SD), or, before a gap of the data, as long as the window before it. A time before the
+#' first window, after the last one or in a gap of the data is outside the data of the fly.
+#' @param d scored data of one fly: t (seconds since ZT0, aligned on the SD if the data is) and asleep, in the order of t
+#' @param t time in seconds since ZT0, as d$t
+#' @return list(state = "asleep", "awake" or "unknown", why (unknown: the reason), window = c(start, end))
+#' @noRd
+fly_sleep_state <- function(d, t) {
+  unknown <- function(why) list(state = "unknown", why = why, window = NULL)
+  if (is.null(d) || nrow(d) == 0 || !"asleep" %in% names(d)) return(unknown("no sleep scoring in the data"))
+  ts <- d$t
+  i <- findInterval(t, ts)
+  if (i == 0) return(unknown("the time of the snapshot is outside the data of the fly"))
+  # a window lasts until the next one, unless they are further apart than the window lengths of the fly (the spacings
+  # that recur: one per scoring), i.e. there is a gap: then it lasts as the window before it
+  gaps <- diff(ts)
+  counts <- table(gaps[gaps > 0])
+  lengths <- as.numeric(names(counts)[counts >= 2])
+  if (length(lengths) == 0) lengths <- as.numeric(names(counts))
+  after <- if (i < length(ts)) ts[i + 1] - ts[i] else NA
+  before <- if (i > 1) ts[i] - ts[i - 1] else NA
+  len <- if (!is.na(after) && after %in% lengths) after else if (!is.na(before) && before %in% lengths) before else NA
+  if (is.na(len)) return(unknown("the time of the snapshot is outside the data of the fly"))
+  window <- c(ts[i], ts[i] + len)
+  if (t >= window[2]) return(unknown("the time of the snapshot is outside the data of the fly"))
+  a <- d$asleep[i]
+  if (is.na(a)) return(list(state = "unknown", why = "not scored at this time", window = window))
+  list(state = if (isTRUE(as.logical(a))) "asleep" else "awake", why = NULL, window = window)
+}
+
+#' Asleep or not, at the time of a snapshot, for each ROI of a recording
+#' @param data the loaded data (behavr, scored), or NULL
+#' @param dbfile .db file of the snapshot
+#' @param rois the ROIs (region_id)
+#' @param t_ms time of the snapshot (ms since the recording started)
+#' @return list named by ROI, of fly_sleep_state (unknown with why "fly not loaded" for an ROI without a loaded fly)
+#' @noRd
+snapshot_sleep_states <- function(data, dbfile, rois, t_ms) {
+  meta <- if (!is.null(data)) behavr::meta(data)
+  start <- NULL
+  out <- lapply(rois, function(roi) {
+    m <- loaded_fly_meta(meta, dbfile, roi)
+    if (is.null(m)) return(list(state = "unknown", why = "fly not loaded", window = NULL))
+    if (is.null(start)) start <<- as.POSIXct(as.numeric(scopr::get_metadata(dbfile)$date_time), origin = "1970-01-01", tz = "GMT")
+    # as snapshot_offset: t since ZT0 = t since the recording started + ms_after_ref / 1000, minus the SD shift
+    offset <- scopr::get_ms_after_ref(list(date_time = start), m$reference_hour) / 1000 - sd_shift_seconds(m)
+    fid <- m$id
+    cols <- intersect(c("t", "asleep"), names(data))
+    d <- data[data$id == fid, cols, with = FALSE]
+    fly_sleep_state(d, t_ms / 1000 + offset)
+  })
+  stats::setNames(out, as.character(rois))
+}
+
+#' What the panel under the snapshot says of an ROI hovered (Show metadata on hover): the ROI, whether its fly is asleep,
+#' its position (or that it was not tracked at that time) and the time first, then the metadata of the loaded fly
+#' @param m metadata row of the loaded fly of the ROI (loaded_fly_meta), or NULL
+#' @param roi the ROI
+#' @param t_ms time of the snapshot (ms since the recording started)
 #' @param start start of the recording (seconds since epoch, GMT)
 #' @param roi_w width of the ROI (pixels), for the position in the ROI as a fraction of its width (as in the data)
+#' @param fly its row of flies_at, or NULL (no row at that time: no circle)
+#' @param sleep fly_sleep_state, or NULL
 #' @return list of c(name, value)
 #' @noRd
-fly_snapshot_tip <- function(meta, dbfile, fly, start, roi_w) {
-  m <- NULL
-  if (!is.null(meta) && nrow(meta) > 0 && "region_id" %in% names(meta)) {
-    paths <- if ("file_info" %in% names(meta)) {
-      vapply(meta$file_info, function(f) as.character(if (is.list(f)) f$path %||% NA_character_ else f)[1], character(1))
-    } else rep(NA_character_, nrow(meta))
-    m <- meta[!is.na(paths) & normalizePath(paths, mustWork = FALSE) == normalizePath(dbfile, mustWork = FALSE) &
-                as.integer(meta$region_id) == as.integer(fly$roi)]
-  }
-  loaded <- !is.null(m) && nrow(m) > 0
-  rows <- list(c("ROI", as.character(fly$roi)))
-  if (!loaded) rows <- c(rows, list(c("Fly", "not loaded")))
+fly_snapshot_tip <- function(m, roi, t_ms, start, roi_w, fly = NULL, sleep = NULL) {
+  rows <- list(c("ROI", as.character(roi)))
+  if (is.null(m)) rows <- c(rows, list(c("Fly", "not loaded")))
+  rows <- c(rows, list(c("asleep", fly_asleep_text(sleep, loaded = !is.null(m)))))
+  rows <- c(rows, if (!is.null(fly) && nrow(fly) > 0) list(
+    c("x, y (pixels in the frame)", sprintf("%g, %g", fly$frame_x[1], fly$frame_y[1])),
+    c("x, y (in the ROI, fraction of its width)", sprintf("%.3f, %.3f", fly$x[1] / roi_w, fly$y[1] / roi_w))
+  ) else list(c("x, y", "not tracked at this time (no circle)")))
   rows <- c(rows, list(
-    c("x, y (pixels in the frame)", sprintf("%g, %g", fly$frame_x, fly$frame_y)),
-    c("x, y (in the ROI, fraction of its width)", sprintf("%.3f, %.3f", fly$x / roi_w, fly$y / roi_w)),
-    c("t", sprintf("%.1f s since the recording started (%s GMT)", fly$t / 1000,
-                   format(as.POSIXct(start + fly$t / 1000, origin = "1970-01-01", tz = "GMT"), "%Y-%m-%d %H:%M:%S")))
+    c("t", sprintf("%.1f s since the recording started (%s GMT)", t_ms / 1000,
+                   format(as.POSIXct(start + t_ms / 1000, origin = "1970-01-01", tz = "GMT"), "%Y-%m-%d %H:%M:%S")))
   ))
-  if (loaded) {
-    m <- m[1]
+  if (!is.null(m)) {
     cols <- c(intersect(c("id", "region_id"), names(m)), setdiff(names(m), c("id", "region_id", "file_info")))
     for (col in cols) {
       v <- m[[col]]
@@ -293,45 +363,83 @@ fly_snapshot_tip <- function(meta, dbfile, fly, start, roi_w) {
   rows
 }
 
-#' Circles around the flies of a snapshot, for the svg of snapshot_with_rois
-#' @param flies flies_at of the snapshot
-#' @param banner height of the date banner above the frame (pixels)
-#' @param hover TRUE with Show metadata on hover: hovering a circle shows its fly in the panel under the snapshot
-#'   (fly_info_panel)
+#' "yes", "no" or "unknown (why)", with the scoring window used
 #' @noRd
-fly_circles <- function(flies, banner = 0, hover = FALSE) {
+fly_asleep_text <- function(sleep, loaded = TRUE) {
+  if (is.null(sleep)) return(if (loaded) "unknown" else "unknown (fly not loaded)")
+  window <- if (!is.null(sleep$window)) sprintf(" (scoring window from %s to %s s since ZT0)", format(sleep$window[1]), format(sleep$window[2]))
+  switch(sleep$state,
+         asleep = paste0("yes", window),
+         awake = paste0("no", window),
+         sprintf("unknown (%s)", sleep$why %||% "no score"))
+}
+
+#' Circles around the flies of a snapshot, for the svg of snapshot_with_rois, coloured by whether the fly is asleep
+#' (FLY_STATE_COLOURS; dashed when unknown), over a dark halo so they are seen on any picture
+#' @param flies flies_at of the snapshot, with a column state ("asleep", "awake" or "unknown"; unknown without it)
+#' @param banner height of the date banner above the frame (pixels)
+#' @noRd
+fly_circles <- function(flies, banner = 0) {
+  state <- if ("state" %in% names(flies)) flies$state else rep("unknown", nrow(flies))
+  state[is.na(state) | !state %in% names(FLY_STATE_COLOURS)] <- "unknown"
   lapply(seq_len(nrow(flies)), function(i) {
     f <- flies[i]
     r <- fly_circle_radius(f$w, f$h)
     tags$g(
-      class = paste(c("fsl-shot-fly", if (hover) "fsl-shot-hoverable"), collapse = " "), `data-roi` = f$roi,
-      tags$circle(cx = f$frame_x, cy = f$frame_y + banner, r = r, class = "fsl-shot-circle"),
-      tags$text(x = f$frame_x + r + 3, y = f$frame_y + banner - r + 4, class = "fsl-shot-label", f$roi)
+      class = paste0("fsl-shot-fly fsl-shot-", state[i]), `data-roi` = f$roi, `data-state` = state[i],
+      tags$circle(cx = f$frame_x, cy = f$frame_y + banner, r = r, class = "fsl-shot-halo"),
+      tags$circle(cx = f$frame_x, cy = f$frame_y + banner, r = r, class = "fsl-shot-circle", stroke = FLY_STATE_COLOURS[[state[i]]])
     )
   })
 }
 
-#' Text shown when no fly is hovered
+#' The ROIs as hover targets (Show metadata on hover): hovering anywhere in an ROI shows it in the panel
+#' @param rois rows of read_roi_map (those not blacked out)
+#' @noRd
+roi_hover_areas <- function(rois, banner = 0) {
+  lapply(seq_len(nrow(rois)), function(i) {
+    r <- rois[i]
+    tags$rect(x = r$x, y = r$y + banner, width = r$w, height = r$h, class = "fsl-shot-roi-hit", `data-roi` = r$roi_value)
+  })
+}
+
+#' The legend of the colours of the circles, under the snapshot
+#' @noRd
+fly_state_legend <- function() {
+  item <- function(state, label) {
+    tags$span(
+      class = "fsl-shot-legend-item",
+      tags$svg(width = 16, height = 16, viewBox = "0 0 16 16", `aria-hidden` = "true",
+               tags$circle(cx = 8, cy = 8, r = 6, class = paste0("fsl-shot-halo fsl-shot-legend-", state, "-halo")),
+               tags$circle(cx = 8, cy = 8, r = 6, class = paste0("fsl-shot-circle fsl-shot-legend-", state), stroke = FLY_STATE_COLOURS[[state]])),
+      label
+    )
+  }
+  div(class = "fsl-shot-legend",
+      item("asleep", "asleep"), item("awake", "awake"),
+      item("unknown", "unknown (fly not loaded, or no data at this time)"))
+}
+
+#' Text shown when no ROI is hovered
 #' @noRd
 FLY_INFO_PLACEHOLDER <- "Hover a fly to see its metadata"
 
-#' The panel under the snapshot (Show metadata on hover): the fly hovered (its ROI, position and time, then its
-#' metadata), or a short placeholder when none is
+#' The panel under the snapshot (Show metadata on hover): the ROI hovered (its ROI, whether its fly is asleep, its
+#' position and the time, then its metadata), or a short placeholder when none is
 #'
-#' It holds the text of every fly of the snapshot, one at a time visible, all in the same place: the panel has the height
-#' of the longest, so it does not change size (and the page does not move) as the mouse goes from fly to fly.
-#' @param flies the flies circled (flies_at)
-#' @param tips fly_snapshot_tip of each, in the same order
+#' It holds the text of every ROI of the snapshot, one at a time visible, all in the same place: the panel has the height
+#' of the longest, so it does not change size (and the page does not move) as the mouse goes from ROI to ROI.
+#' @param tips list named by ROI, of fly_snapshot_tip
 #' @noRd
-fly_info_panel <- function(flies, tips) {
+fly_info_panel <- function(tips) {
   line <- function(r) div(title = r[2], tags$b(paste0(r[1], ":")), " ", r[2])
-  items <- lapply(seq_len(nrow(flies)), function(i) {
-    rows <- tips[[i]]
+  items <- lapply(names(tips), function(roi) {
+    rows <- tips[[roi]]
     head <- match("t", vapply(rows, `[`, character(1), 1))
     if (is.na(head)) head <- length(rows)
     rest <- rows[-seq_len(head)]
     div(
-      class = "fsl-shot-info-item", `data-roi` = flies$roi[i],
+      class = "fsl-shot-info-item", `data-roi` = roi,
       div(class = "fsl-shot-info-head", lapply(rows[seq_len(head)], line)),
       if (length(rest) > 0) div(class = paste(c("fsl-shot-info-meta", if (length(rest) > 10) "fsl-shot-info-cols"), collapse = " "),
                                 lapply(rest, line))

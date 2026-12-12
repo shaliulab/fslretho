@@ -1,3 +1,10 @@
+fslretho 3.17.1
+---------------------------------------------------------------------
+
+* Snapshot viewer, Show flies: the circles show whether the fly is asleep at the time of the snapshot: sky blue asleep, orange awake (Okabe-Ito colours, told apart with any colour vision, over a dark halo so they show on the picture in the light and dark theme), grey and dashed when it is unknown: no loaded fly in that ROI, or the time of the snapshot outside its data (before or after it, or in a gap). Asleep is the value of the loaded fly's scoring window that contains the time of the snapshot, as in Sleep (scored): the same windows, each as long as the windows around it (so the SD window length during the SD), with the time of the data (since ZT0, aligned on the SD when the data is). A legend under the snapshot gives the colours.
+* The ROI numbers next to the circles are gone (the panel gives the ROI).
+* Show metadata on hover: the whole ROI rectangle is the hover target (outlined in gold when hovered), not only the circle, so an ROI without a circle at that time also shows its ROI and the metadata of its fly (its position: "not tracked at this time"). The panel also says "asleep: yes" or "no", with the scoring window used (from ... to ... s since ZT0), or "unknown" and why (fly not loaded; the time of the snapshot is outside the data of the fly; not scored at this time).
+
 fslretho 3.17.0
 ---------------------------------------------------------------------
 

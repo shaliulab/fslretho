@@ -1300,11 +1300,18 @@ html[data-theme="dark"] .fsl-plot-menu-hint {
 /* 3.17.0: snapshot viewer, the flies (Show flies) and their metadata on hover */
 .fsl-shot-switches { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; margin: 4px 0 8px; }
 .fsl-shot-switches .material-switch { margin: 0; }
-.fsl-shot-circle { fill: none; stroke: #ff7f0e; stroke-width: 2.5; }
-.fsl-shot-label { fill: #ff7f0e; font-size: 16px; font-weight: bold; paint-order: stroke; stroke: rgba(0, 0, 0, 0.7); stroke-width: 3px; }
-.fsl-shot-hoverable { cursor: help; }
-.fsl-shot-hoverable .fsl-shot-circle { pointer-events: all; fill: rgba(255, 127, 14, 0.001); }
-.fsl-shot-fly.fsl-shot-hovered .fsl-shot-circle { stroke: #ffd700; stroke-width: 4; }
+/* 3.17.1: the circles take their colour from their stroke attribute (asleep, awake, unknown: FLY_STATE_COLOURS), over a
+   dark halo; unknown is also dashed, so it does not rest on colour alone */
+.fsl-shot-circle { fill: none; stroke-width: 3; }
+.fsl-shot-halo { fill: none; stroke: rgba(0, 0, 0, 0.65); stroke-width: 6; }
+.fsl-shot-unknown .fsl-shot-circle, .fsl-shot-unknown .fsl-shot-halo, .fsl-shot-legend-unknown,
+.fsl-shot-legend-unknown-halo { stroke-dasharray: 4 3; }
+/* Show metadata on hover: the whole ROI is the target */
+.fsl-shot-roi-hit { fill: rgba(255, 255, 255, 0.001); stroke: none; pointer-events: all; cursor: help; }
+.fsl-shot-roi-hit.fsl-shot-hovered { stroke: #ffd700; stroke-width: 3; }
+.fsl-shot-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin: 6px 0 0; font-size: 12.5px; }
+.fsl-shot-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.fsl-shot-legend-item svg { flex: none; }
 /* Show metadata on hover: the panel right under the snapshot. Its items share one grid cell, so it keeps the height of
    the longest and the page does not move */
 .fsl-shot-info { display: grid; margin: 6px 0 4px; padding: 6px 10px; font-size: 12.5px; line-height: 1.4; color: #333;

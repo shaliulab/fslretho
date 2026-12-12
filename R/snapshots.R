@@ -56,9 +56,10 @@ read_roi_map <- function(dbfile) {
 #' @param file extracted snapshot, named <id>_<t in ms>.jpg; the date banner is above the frame
 #' @param show "all"; "sd" to black out the ROIs that are not manipulated by the stimulator; "no_sd" to
 #' black out the manipulated ones
-#' @param flies flies at the time of the snapshot (see flies_at), drawn as circles; NULL: none (Show flies off)
-#' @param tips NULL, or what the panel under the snapshot says of each fly when hovered (see fly_snapshot_tip,
-#'   fly_info_panel; Show metadata on hover)
+#' @param flies flies at the time of the snapshot (see flies_at), drawn as circles coloured by their column state (asleep,
+#'   awake or unknown), with a legend; NULL: none (Show flies off)
+#' @param tips NULL, or what the panel under the snapshot says of each ROI when hovered: list named by ROI of
+#'   fly_snapshot_tip (Show metadata on hover)
 #' @noRd
 snapshot_with_rois <- function(file, roi_map, stimulation, show = "all", flies = NULL, tips = NULL) {
   dims <- jpeg_size(file)
@@ -80,16 +81,18 @@ snapshot_with_rois <- function(file, roi_map, stimulation, show = "all", flies =
     )
   })
   image <- paste0("data:image/jpeg;base64,", jsonlite::base64_enc(readBin(file, "raw", file.info(file)$size)))
-  # the flies of the ROIs blacked out are not drawn either
+  # the flies of the ROIs blacked out are not drawn either, nor hovered
+  hidden <- if (show == "sd") !roi_map$roi_value %in% stimulation$rois else if (show == "no_sd") roi_map$roi_value %in% stimulation$rois else rep(FALSE, nrow(roi_map))
+  visible <- as.character(roi_map$roi_value[!hidden])
   circles <- NULL
-  if (!is.null(flies) && nrow(flies) > 0) {
-    shown <- if (show == "sd") flies$roi %in% stimulation$rois else if (show == "no_sd") !flies$roi %in% stimulation$rois else rep(TRUE, nrow(flies))
-    circles <- fly_circles(flies[shown], banner, hover = !is.null(tips))
+  if (!is.null(flies) && nrow(flies) > 0) circles <- fly_circles(flies[as.character(flies$roi) %in% visible], banner)
+  # Show metadata on hover: each visible ROI is a hover target, and the panel right under the snapshot shows it
+  hover <- info <- NULL
+  if (!is.null(tips)) {
+    hover <- roi_hover_areas(roi_map[!hidden], banner)
+    info <- fly_info_panel(tips[intersect(names(tips), visible)])
   }
-  # Show metadata on hover: the panel right under the snapshot (none without it)
-  info <- if (!is.null(tips)) {
-    if (!is.null(flies) && nrow(flies) > 0) fly_info_panel(flies[shown], tips[shown]) else fly_info_panel(flies_at_empty(), list())
-  }
+  legend <- if (!is.null(flies)) fly_state_legend()
 
   div(
     class = "fsl-shot",
@@ -100,9 +103,11 @@ snapshot_with_rois <- function(file, roi_map, stimulation, show = "all", flies =
         xmlns = "http://www.w3.org/2000/svg", viewBox = sprintf("0 0 %d %d", dims[1], dims[2]),
         style = "position: absolute; top: 0; left: 0; width: 100%; height: 100%;",
         rects,
-        circles
+        circles,
+        hover
       )
     ),
+    legend,
     info,
     tags$p(
       tags$small(
@@ -351,16 +356,17 @@ snapshotViewerUI <- function(id) {
               class = "fsl-help-tip", icon("question-circle"), tabindex = "0",
               title = paste(
                 "Show flies: a circle around each fly tracked at the time of the snapshot (the row of its ROI with that exact time),",
-                "labelled with its ROI. An ROI without a row at that time gets no circle.",
-                "Show metadata on hover (with Show flies on): the panel under the snapshot shows the fly hovered: its position and time",
-                "and the metadata of the loaded fly of its ROI; \"not loaded\" if no fly of that ROI is loaded."
+                "sky blue if the loaded fly is asleep then, orange if awake, grey and dashed if unknown (not loaded, or no data at",
+                "that time). An ROI without a row at that time gets no circle.",
+                "Show metadata on hover (with Show flies on): hover anywhere in an ROI; the panel under the snapshot shows whether its",
+                "fly is asleep, its position and time and the metadata of the loaded fly of that ROI; \"not loaded\" if none is."
               )
             )
           ),
           uiOutput(ns("index_ui")),
           uiOutput(ns("snapshot")),
           helpText("ROIs are drawn in white; the ROIs manipulated by the stimulator turn blue while the SD schedule is active.",
-                   "With Show flies, the flies tracked at the time of the snapshot are circled in orange, with their ROI number.")
+                   "With Show flies, the flies tracked at the time of the snapshot are circled: sky blue asleep, orange awake, grey unknown.")
         )
       )
     )
@@ -495,14 +501,23 @@ snapshotViewerServer <- function(id, input_rv, request = reactiveVal(NULL)) {
         file <- files[min(req(input$index), length(files))]
         flies <- tips <- NULL
         if (isTRUE(input$show_flies)) {
-          flies <- safely(context = "finding the flies of the snapshot",
-                          cached_flies_at(input$dbfile, snapshot_file_t(file), roi_map()))
-          if (!is.null(flies) && isTRUE(input$show_metadata)) {
+          t_ms <- snapshot_file_t(file)
+          rm <- roi_map()
+          flies <- safely(context = "finding the flies of the snapshot", cached_flies_at(input$dbfile, t_ms, rm))
+          # asleep or not, from the scored data of the loaded flies (unknown: grey)
+          states <- safely(context = "finding whether the flies are asleep",
+                           snapshot_sleep_states(input_rv$data, input$dbfile, rm$roi_value, t_ms)) %||% list()
+          if (!is.null(flies)) {
+            flies <- data.table::copy(flies)
+            flies[, state := vapply(as.character(roi), function(r) (states[[r]] %||% list(state = "unknown"))$state, character(1))]
+          }
+          if (isTRUE(input$show_metadata)) {
             meta <- if (!is.null(input_rv$data)) behavr::meta(input_rv$data)
-            rm <- roi_map()
-            tips <- lapply(seq_len(nrow(flies)), function(i) {
-              fly_snapshot_tip(meta, input$dbfile, flies[i], stimulation()$start, rm[roi_value == flies$roi[i], w][1])
-            })
+            tips <- stats::setNames(lapply(rm$roi_value, function(r) {
+              fly <- if (!is.null(flies)) flies[flies$roi == r]
+              fly_snapshot_tip(loaded_fly_meta(meta, input$dbfile, r), r, t_ms, stimulation()$start, rm[roi_value == r, w][1],
+                               fly = fly, sleep = states[[as.character(r)]])
+            }), as.character(rm$roi_value))
           }
         }
         snapshot_with_rois(file, roi_map(), stimulation(), input$show_rois %||% "all", flies, tips)
