@@ -355,42 +355,25 @@ $(document).on('shiny:bound', function (e) {
   window.addEventListener('resize', close);
 })();
 
-// 3.17.0: snapshot viewer, the metadata of the fly hovered (Show metadata on hover): the circles carry it in data-tip
+// 3.17.0: snapshot viewer, Show metadata on hover: hovering a circle shows its fly in the panel right under the snapshot
+// (fly_info_panel holds the text of every fly; one is visible at a time, the placeholder when no fly is hovered)
 (function () {
-  function escapeTip(s) { return String(s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); }
-  function hide(frame) { $(frame).find('.fsl-shot-tip').remove(); $(frame).find('.fsl-shot-hovered').removeClass('fsl-shot-hovered'); }
-  $(document).on('mousemove', '.fsl-shot-fly[data-tip]', function (e) {
-    var frame = $(this).closest('.fsl-shot-frame')[0];
-    if (!frame) return;
-    var tip = $(frame).find('.fsl-shot-tip')[0];
-    if (!tip || tip.getAttribute('data-roi') !== this.getAttribute('data-roi')) {
-      hide(frame);
-      var rows = [];
-      try { rows = JSON.parse(this.getAttribute('data-tip')); } catch (err) { return; }
-      tip = document.createElement('div');
-      tip.className = 'fsl-tooltip fsl-shot-tip';
-      tip.setAttribute('data-roi', this.getAttribute('data-roi'));
-      // the ROI, position and time (up to the row t) on top; the metadata under them, in two columns when long
-      var line = function (r) { return '<div title="' + escapeTip(r[1]) + '"><b>' + escapeTip(r[0]) + ':</b> ' + escapeTip(r[1]) + '</div>'; };
-      var head = 0;
-      while (head < rows.length && rows[head][0] !== 't') head++;
-      head = Math.min(rows.length, head + 1);
-      var rest = rows.slice(head);
-      tip.innerHTML = '<div class="fsl-shot-tip-head">' + rows.slice(0, head).map(line).join('') + '</div>' +
-        (rest.length ? '<div class="fsl-shot-tip-meta' + (rest.length > 10 ? ' fsl-shot-tip-cols' : '') + '">' + rest.map(line).join('') + '</div>' : '');
-      frame.appendChild(tip);
-      $(this).addClass('fsl-shot-hovered');
-    }
-    // beside the cursor, on the side with more room (the fly hovered stays visible), and inside the picture
-    var rect = frame.getBoundingClientRect();
-    var x = e.clientX - rect.left, y = e.clientY - rect.top;
-    var left = x < frame.clientWidth / 2 ? x + 20 : x - tip.offsetWidth - 20;
-    left = Math.max(0, Math.min(left, frame.clientWidth - tip.offsetWidth));
-    var top = Math.max(0, Math.min(y - tip.offsetHeight / 2, frame.clientHeight - tip.offsetHeight));
-    $(tip).css({left: left, top: top});
+  function show(shot, roi) {
+    var panel = $(shot).find('.fsl-shot-info');
+    if (!panel.length) return;
+    var item = roi === null ? panel.children('.fsl-shot-info-empty') : panel.children('.fsl-shot-info-item[data-roi="' + roi + '"]');
+    if (!item.length) item = panel.children('.fsl-shot-info-empty');
+    panel.children('.fsl-shot-info-item').removeClass('fsl-shot-info-active');
+    item.addClass('fsl-shot-info-active');
+    $(shot).find('.fsl-shot-hovered').removeClass('fsl-shot-hovered');
+    if (roi !== null) $(shot).find('.fsl-shot-fly[data-roi="' + roi + '"]').addClass('fsl-shot-hovered');
+  }
+  $(document).on('mouseenter', '.fsl-shot-hoverable', function () {
+    var shot = $(this).closest('.fsl-shot')[0];
+    if (shot) show(shot, this.getAttribute('data-roi'));
   });
-  $(document).on('mouseleave', '.fsl-shot-fly[data-tip]', function () {
-    var frame = $(this).closest('.fsl-shot-frame')[0];
-    if (frame) hide(frame);
+  $(document).on('mouseleave', '.fsl-shot-hoverable', function () {
+    var shot = $(this).closest('.fsl-shot')[0];
+    if (shot) show(shot, null);
   });
 })();

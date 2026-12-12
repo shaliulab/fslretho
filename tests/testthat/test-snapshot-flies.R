@@ -177,7 +177,7 @@ test_that("the tooltip: the metadata of the loaded fly of the ROI, or not loaded
   expect_equal(fly_snapshot_tip(meta, dbfile, data.table::copy(fly)[, roi := 7L], start, 392)[[2]], c("Fly", "not loaded"))
 })
 
-test_that("the circles: one per fly, labelled with its ROI, with the tooltip only on hover; none for blacked-out ROIs", {
+test_that("the circles: one per fly, labelled with its ROI, hoverable only with Show metadata on hover; none for blacked-out ROIs", {
   flies <- data.table::data.table(roi = c(1L, 3L), t = 1000, x = c(312, 5), y = c(27, 6), w = c(13, NA), h = c(9, NA),
                                   frame_x = c(489, 182), frame_y = c(365, 448))
   html <- as.character(tags$svg(fly_circles(flies, banner = 40)))
@@ -186,11 +186,10 @@ test_that("the circles: one per fly, labelled with its ROI, with the tooltip onl
   expect_match(html, 'cx="182" cy="488" r="12"', fixed = TRUE)
   expect_match(html, ">1</text>", fixed = TRUE)
   expect_match(html, ">3</text>", fixed = TRUE)
+  expect_false(grepl("fsl-shot-hoverable", html))
+  # nothing floats over the picture: the circles carry no text of the fly
   expect_false(grepl("data-tip", html))
-  tips <- list(list(c("ROI", "1"), c("Fly", "not loaded")), list(c("ROI", "3"), c("id", "x<y")))
-  html <- as.character(tags$svg(fly_circles(flies, 0, tips)))
-  expect_match(html, "data-tip=\"[[&quot;ROI&quot;,&quot;1&quot;],[&quot;Fly&quot;,&quot;not loaded&quot;]]\"", fixed = TRUE)
-  expect_match(html, "x&lt;y", fixed = TRUE)
+  expect_match(as.character(tags$svg(fly_circles(flies, 0, hover = TRUE))), 'class="fsl-shot-fly fsl-shot-hoverable" data-roi="3"', fixed = TRUE)
   # in the snapshot shown
   jpg <- file.path(tempdir(), "7_1000.jpg")
   writeBin(as.raw(c(0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x03, 0xE8, 0x05, 0x00, rep(0, 20))), jpg) # 1280 x 1000
@@ -203,7 +202,40 @@ test_that("the circles: one per fly, labelled with its ROI, with the tooltip onl
   expect_match(shot(flies = flies), 'cy="405"', fixed = TRUE)
   expect_false(grepl("<circle", shot("no_sd", flies = flies)))
   expect_equal(lengths(regmatches(shot("sd", flies = flies), gregexpr("<circle", shot("sd", flies = flies)))), 2)
-  expect_match(shot(flies = flies, tips = tips), "data-tip", fixed = TRUE)
+  # the panel: only with Show metadata on hover, after the picture and before the line about the stimulator
+  expect_false(grepl("fsl-shot-info", shot(flies = flies)))
+  tips <- list(list(c("ROI", "1"), c("Fly", "not loaded"), c("t", "1.0 s")),
+               list(c("ROI", "3"), c("t", "1.0 s"), c("id", "x<y"), c("genotype", "w1118")))
+  html <- shot(flies = flies, tips = tips)
+  expect_true(regexpr("fsl-shot-frame", html) < regexpr("fsl-shot-info", html) && regexpr("fsl-shot-info", html) < regexpr("Stimulator:", html))
+  expect_match(html, 'class="fsl-shot-fly fsl-shot-hoverable"', fixed = TRUE)
+  expect_false(grepl("<circle[^>]*title|data-tip", html))
+})
+
+test_that("the panel under the snapshot: a placeholder shown first, the text of each fly in the same place", {
+  flies <- data.table::data.table(roi = c(1L, 3L), t = 1000, x = c(312, 5), y = c(27, 6), w = 13, h = 9,
+                                  frame_x = c(489, 182), frame_y = c(365, 448))
+  meta_rows <- lapply(1:12, function(k) c(paste0("col", k), paste0("v", k)))
+  tips <- list(list(c("ROI", "1"), c("Fly", "not loaded"), c("x, y (pixels in the frame)", "489, 365"), c("t", "1.0 s")),
+               c(list(c("ROI", "3"), c("x, y (pixels in the frame)", "182, 448"), c("t", "1.0 s"), c("id", "x<y")), meta_rows))
+  html <- as.character(fly_info_panel(flies, tips))
+  # the placeholder is the visible item; one item per fly, by ROI
+  expect_match(html, '<div class="fsl-shot-info-item fsl-shot-info-empty fsl-shot-info-active">Hover a fly to see its metadata</div>', fixed = TRUE)
+  expect_equal(lengths(regmatches(html, gregexpr("fsl-shot-info-active", html))), 1)
+  expect_match(html, '<div class="fsl-shot-info-item" data-roi="1">', fixed = TRUE)
+  expect_match(html, '<div class="fsl-shot-info-item" data-roi="3">', fixed = TRUE)
+  # the ROI, position and time on top; the metadata under them, in columns when many (13 here); escaped
+  expect_match(html, '<div class="fsl-shot-info-head">', fixed = TRUE)
+  expect_match(html, '<b>Fly:</b>\\s+not loaded')
+  expect_match(html, 'fsl-shot-info-meta fsl-shot-info-cols', fixed = TRUE)
+  expect_match(html, "x&lt;y", fixed = TRUE)
+  expect_false(grepl("x<y", html, fixed = TRUE))
+  # the ROI not loaded: no metadata part
+  roi1 <- regmatches(html, regexpr('(?s)data-roi="1">.*?data-roi="3"', html, perl = TRUE))
+  expect_length(roi1, 1)
+  expect_false(grepl("fsl-shot-info-meta", roi1))
+  # a snapshot without flies: the placeholder only
+  expect_match(as.character(fly_info_panel(flies_at_empty(), list())), "Hover a fly to see its metadata", fixed = TRUE)
 })
 
 test_that("the switches: off by default", {

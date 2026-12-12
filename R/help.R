@@ -332,9 +332,10 @@ help_plots <- function() {
         "snapshots are looked up at once, in the background; more frequent snapshots: only that of the snapshot shown."
       )),
       list("Show metadata on hover", paste(
-        "Off by default; works with Show flies on. Hovering a circle shows the metadata of the loaded fly of that ROI (all its",
-        "columns: id, region_id, genotype...), its position (in the frame, and in the ROI as in the data) and the time of the",
-        "snapshot. An ROI whose fly is not loaded says \"not loaded\"."
+        "Off by default; works with Show flies on. A panel right under the snapshot shows the fly whose circle is hovered: its",
+        "ROI, position (in the frame, and in the ROI as in the data) and the time of the snapshot, then the metadata of the",
+        "loaded fly of that ROI (all its columns: id, region_id, genotype...). An ROI whose fly is not loaded says \"not loaded\".",
+        "With no fly hovered the panel says \"Hover a fly to see its metadata\"; it keeps its height, so the page does not move."
       ))
     )),
     tags$h4("Raw tab"),

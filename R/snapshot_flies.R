@@ -254,7 +254,7 @@ snapshot_file_t <- function(files) {
   as.numeric(vapply(strsplit(tools::file_path_sans_ext(basename(files)), "_"), `[`, character(1), 2))
 }
 
-#' What the tooltip of a fly says: its ROI, position and time first (always seen), then the metadata of the loaded fly of
+#' What the panel under the snapshot says of a fly hovered (Show metadata on hover): its ROI, position and time first (always seen), then the metadata of the loaded fly of
 #' its ROI (or "not loaded", right after the ROI)
 #' @param meta metadata of the loaded flies (behavr::meta), or NULL
 #' @param dbfile .db file of the snapshot
@@ -296,17 +296,50 @@ fly_snapshot_tip <- function(meta, dbfile, fly, start, roi_w) {
 #' Circles around the flies of a snapshot, for the svg of snapshot_with_rois
 #' @param flies flies_at of the snapshot
 #' @param banner height of the date banner above the frame (pixels)
-#' @param tips NULL (no hover), or a list of fly_snapshot_tip, one per row of flies
+#' @param hover TRUE with Show metadata on hover: hovering a circle shows its fly in the panel under the snapshot
+#'   (fly_info_panel)
 #' @noRd
-fly_circles <- function(flies, banner = 0, tips = NULL) {
+fly_circles <- function(flies, banner = 0, hover = FALSE) {
   lapply(seq_len(nrow(flies)), function(i) {
     f <- flies[i]
     r <- fly_circle_radius(f$w, f$h)
-    tip <- if (!is.null(tips)) as.character(jsonlite::toJSON(tips[[i]]))
     tags$g(
-      class = "fsl-shot-fly", `data-roi` = f$roi, `data-tip` = tip,
+      class = paste(c("fsl-shot-fly", if (hover) "fsl-shot-hoverable"), collapse = " "), `data-roi` = f$roi,
       tags$circle(cx = f$frame_x, cy = f$frame_y + banner, r = r, class = "fsl-shot-circle"),
       tags$text(x = f$frame_x + r + 3, y = f$frame_y + banner - r + 4, class = "fsl-shot-label", f$roi)
     )
   })
+}
+
+#' Text shown when no fly is hovered
+#' @noRd
+FLY_INFO_PLACEHOLDER <- "Hover a fly to see its metadata"
+
+#' The panel under the snapshot (Show metadata on hover): the fly hovered (its ROI, position and time, then its
+#' metadata), or a short placeholder when none is
+#'
+#' It holds the text of every fly of the snapshot, one at a time visible, all in the same place: the panel has the height
+#' of the longest, so it does not change size (and the page does not move) as the mouse goes from fly to fly.
+#' @param flies the flies circled (flies_at)
+#' @param tips fly_snapshot_tip of each, in the same order
+#' @noRd
+fly_info_panel <- function(flies, tips) {
+  line <- function(r) div(title = r[2], tags$b(paste0(r[1], ":")), " ", r[2])
+  items <- lapply(seq_len(nrow(flies)), function(i) {
+    rows <- tips[[i]]
+    head <- match("t", vapply(rows, `[`, character(1), 1))
+    if (is.na(head)) head <- length(rows)
+    rest <- rows[-seq_len(head)]
+    div(
+      class = "fsl-shot-info-item", `data-roi` = flies$roi[i],
+      div(class = "fsl-shot-info-head", lapply(rows[seq_len(head)], line)),
+      if (length(rest) > 0) div(class = paste(c("fsl-shot-info-meta", if (length(rest) > 10) "fsl-shot-info-cols"), collapse = " "),
+                                lapply(rest, line))
+    )
+  })
+  div(
+    class = "fsl-shot-info", `aria-live` = "polite",
+    div(class = "fsl-shot-info-item fsl-shot-info-empty fsl-shot-info-active", FLY_INFO_PLACEHOLDER),
+    items
+  )
 }

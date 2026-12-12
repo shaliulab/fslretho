@@ -57,7 +57,8 @@ read_roi_map <- function(dbfile) {
 #' @param show "all"; "sd" to black out the ROIs that are not manipulated by the stimulator; "no_sd" to
 #' black out the manipulated ones
 #' @param flies flies at the time of the snapshot (see flies_at), drawn as circles; NULL: none (Show flies off)
-#' @param tips NULL, or what the tooltip of each fly says (see fly_snapshot_tip; Show metadata on hover)
+#' @param tips NULL, or what the panel under the snapshot says of each fly when hovered (see fly_snapshot_tip,
+#'   fly_info_panel; Show metadata on hover)
 #' @noRd
 snapshot_with_rois <- function(file, roi_map, stimulation, show = "all", flies = NULL, tips = NULL) {
   dims <- jpeg_size(file)
@@ -83,10 +84,15 @@ snapshot_with_rois <- function(file, roi_map, stimulation, show = "all", flies =
   circles <- NULL
   if (!is.null(flies) && nrow(flies) > 0) {
     shown <- if (show == "sd") flies$roi %in% stimulation$rois else if (show == "no_sd") !flies$roi %in% stimulation$rois else rep(TRUE, nrow(flies))
-    circles <- fly_circles(flies[shown], banner, if (!is.null(tips)) tips[shown])
+    circles <- fly_circles(flies[shown], banner, hover = !is.null(tips))
+  }
+  # Show metadata on hover: the panel right under the snapshot (none without it)
+  info <- if (!is.null(tips)) {
+    if (!is.null(flies) && nrow(flies) > 0) fly_info_panel(flies[shown], tips[shown]) else fly_info_panel(flies_at_empty(), list())
   }
 
-  tagList(
+  div(
+    class = "fsl-shot",
     div(
       class = "fsl-shot-frame", style = "position: relative;",
       tags$img(src = image, style = "width: 100%; display: block;"),
@@ -97,6 +103,7 @@ snapshot_with_rois <- function(file, roi_map, stimulation, show = "all", flies =
         circles
       )
     ),
+    info,
     tags$p(
       tags$small(
         sprintf("Stimulator: %s. ", stimulation$class),
@@ -345,8 +352,8 @@ snapshotViewerUI <- function(id) {
               title = paste(
                 "Show flies: a circle around each fly tracked at the time of the snapshot (the row of its ROI with that exact time),",
                 "labelled with its ROI. An ROI without a row at that time gets no circle.",
-                "Show metadata on hover (with Show flies on): the metadata of the loaded fly of the ROI hovered, its position and time;",
-                "\"not loaded\" if no fly of that ROI is loaded."
+                "Show metadata on hover (with Show flies on): the panel under the snapshot shows the fly hovered: its position and time",
+                "and the metadata of the loaded fly of its ROI; \"not loaded\" if no fly of that ROI is loaded."
               )
             )
           ),
