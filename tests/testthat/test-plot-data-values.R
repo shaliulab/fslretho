@@ -156,3 +156,26 @@ test_that("the first plot of the Sleep tab (t on the X axis): per bin, the mean,
   expect_equal(m$asleep_sem, m$sd / sqrt(m$n), tolerance = 1e-9)
   expect_equal(m$n_flies, m$n)
 })
+
+test_that("the Spectrogram (tiles of power by t and period): per t and period, the mean, sd and sem of the power of the flies", {
+  spec <- data.table::data.table(
+    id = rep(c("a", "b", "c"), each = 4), genotype = rep(c("wt", "wt", "mut"), each = 4),
+    t = rep(c(0, 0, 3600, 3600), 3), period = rep(c(72000, 86400), 6),
+    power = c(1, 5, 2, 6, 3, 9, 4, 10, 7, 7, 8, 8)
+  )
+  out <- esquisse_shown_data(spec, list(xvar = "t", yvar = "period"), z = "power")
+  expect_equal(names(out)[1:9], c("t", "t_unit", "t_seconds", "period", "period_unit", "period_seconds", "power_mean", "power_sd", "power_sem"))
+  expect_equal(nrow(out), 4)
+  ref <- spec[, .(mean = mean(power), sd = stats::sd(power), n = .N), by = .(t, period)][order(t, period)]
+  expect_equal(out$power_mean, ref$mean)
+  expect_equal(out$power_sd, ref$sd)
+  expect_equal(out$power_sem, ref$sd / sqrt(ref$n))
+  expect_equal(out$n_flies, rep(3L, 4))
+  expect_equal(out$period, ref$period / 3600)
+  # by genotype (fill)
+  g <- esquisse_shown_data(spec, list(xvar = "t", yvar = "period", fill = "genotype"), z = "power")
+  expect_equal(g[genotype == "mut" & t_seconds == 0 & period_seconds == 86400]$power_mean, 7)
+  expect_true(is.na(g[genotype == "mut"]$power_sd[1]))
+  # without z (other plots) as before
+  expect_true("period_mean" %in% names(esquisse_shown_data(spec, list(xvar = "t", yvar = "period"))))
+})

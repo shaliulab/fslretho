@@ -52,14 +52,39 @@ kept_values <- function(x) {
 #' @param target the variables of the plot (dragvars of esquisse: xvar, yvar, fill...)
 #' @param y_axis NULL or the rescaling of Y (list(var, factor, divisor, label), see sleep_y_axis)
 #' @param code the filters (code_filters of esquisse)
+#' @param z the variable of the colour of the tiles (the Spectrogram: power), or NULL. With t on X, each tile is the mean
+#' of z of the flies at its t and Y (period): one row per group, t and Y with the mean, sd, sem and number of flies of z
+#' (3.17.3; before, the values on Y were averaged, which the plot does not show)
 #' @return data.table
 #' @noRd
-esquisse_shown_data <- function(data, target, y_axis = NULL, code = NULL) {
+esquisse_shown_data <- function(data, target, y_axis = NULL, code = NULL, z = NULL) {
   d <- data.table::as.data.table(data)
   x <- as.character(unlist(target$xvar))[1]
   y <- as.character(unlist(target$yvar))[1]
   groups <- plot_groups(target, d)
-  filters <- setdiff(filter_columns(code, d), c(groups, x, y))
+  filters <- setdiff(filter_columns(code, d), c(groups, x, y, z))
+  if (!is.null(z) && z %in% names(d) && identical(x, "t") && !is.na(y) && y %in% names(d)) {
+    d[, fsl_z := as.numeric(get(z))]
+    out <- d[, c(
+      list(n_flies = data.table::uniqueN(id[!is.na(fsl_z)]),
+           mean = if (any(!is.na(fsl_z))) mean(fsl_z, na.rm = TRUE) else NA_real_,
+           sd = if (sum(!is.na(fsl_z)) > 1) stats::sd(fsl_z, na.rm = TRUE) else NA_real_),
+      lapply(stats::setNames(filters, filters), function(col) kept_values(get(col)))
+    ), by = c(groups, "t", y)]
+    out[, sem := sd / sqrt(n_flies)]
+    out[, `:=`(t_seconds = t, t = t / 3600, t_unit = "hours")]
+    ycols <- y
+    if (y == "period") {
+      # as plotted: the period in hours
+      out[, `:=`(period_seconds = period, period = period / 3600, period_unit = "hours")]
+      ycols <- c("period", "period_unit", "period_seconds")
+    }
+    data.table::setnames(out, c("mean", "sd", "sem"), paste0(z, c("_mean", "_sd", "_sem")))
+    first <- c(groups, "t", "t_unit", "t_seconds", ycols, paste0(z, c("_mean", "_sd", "_sem")), "n_flies")
+    data.table::setcolorder(out, c(first, setdiff(names(out), first)))
+    data.table::setorderv(out, c(groups, "t_seconds", ycols[length(ycols)]))
+    return(out[])
+  }
   scale <- 1
   unit <- NA_character_
   if (!is.null(y_axis) && identical(y_axis$var, y)) {

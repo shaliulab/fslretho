@@ -144,6 +144,7 @@ esquisseModuleServer <- function(id, input_rv, ..., data_name = id) {
 
       # right-click > Download data (CSV): what the plot shows (see esquisse_shown_data)
       y_rescale <- list(...)$y_rescale
+      z_aes <- list(...)$z_aes
       shown_data <- function() {
         data <- req(output_rv$data)
         target <- req(input[["esquisse-dragvars"]]$target)
@@ -151,7 +152,7 @@ esquisseModuleServer <- function(id, input_rv, ..., data_name = id) {
         if (is.function(y_rescale)) {
           y_axis <- tryCatch(if (length(formals(y_rescale)) > 0) y_rescale(data) else y_rescale(), error = function(e) NULL)
         }
-        esquisse_shown_data(data, target, y_axis, output_rv$code_filters)
+        esquisse_shown_data(data, target, y_axis, output_rv$code_filters, z = z_aes)
       }
       output$plot_data <- downloadHandler(
         filename = function() plot_data_filename(data_name, input[["esquisse-dragvars"]]$target$yvar[1]),

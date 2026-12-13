@@ -372,7 +372,10 @@ help_period <- function() {
     tags$h4("Spectrogram"),
     tags$p(
       "A continuous wavelet transform: the power of each period (y axis) over time (x axis). ",
-      "It shows whether the rhythm changes during the experiment, e.g. after a treatment."
+      "It shows whether the rhythm changes during the experiment, e.g. after a treatment. ",
+      "Right-click it and choose ", tags$i("Download data (CSV)"), " for what the tiles show: for each time and period, ",
+      "the mean, sd and sem of the power of the flies and their number. The same on the Periodogram gives its rows: the ",
+      "signif_power of each fly at each period."
     )
   )
 }

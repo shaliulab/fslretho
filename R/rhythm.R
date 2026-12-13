@@ -83,7 +83,7 @@ rhythmAnalysisServer <- function(id, input_rv, type) {
         )
       })
 
-      do.call(esquisseModuleServer, c(list(id = "esquisse", input_rv = result), RHYTHM_PLOTS[[type]]))
+      do.call(esquisseModuleServer, c(list(id = "esquisse", input_rv = result, data_name = tolower(type)), RHYTHM_PLOTS[[type]]))
     }
   )
 }
