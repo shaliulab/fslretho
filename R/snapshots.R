@@ -496,6 +496,13 @@ snapshotViewerServer <- function(id, input_rv, request = reactiveVal(NULL)) {
                       on_done = function(n) preloaded(preloaded() + 1))
       }, ignoreInit = TRUE)
 
+      # what the circles and the panel need of the loaded flies of the recording: once for the data and the recording,
+      # not at each snapshot shown (3.17.3)
+      sleep_index <- reactive({
+        req(isTRUE(input$show_flies), input$dbfile)
+        safely(context = "finding whether the flies are asleep", snapshot_sleep_index(input_rv$data, input$dbfile, roi_map()$roi_value))
+      })
+
       output$snapshot <- renderUI({
         files <- req(extracted())
         file <- files[min(req(input$index), length(files))]
@@ -505,17 +512,18 @@ snapshotViewerServer <- function(id, input_rv, request = reactiveVal(NULL)) {
           rm <- roi_map()
           flies <- safely(context = "finding the flies of the snapshot", cached_flies_at(input$dbfile, t_ms, rm))
           # asleep or not, from the scored data of the loaded flies (unknown: grey)
-          states <- safely(context = "finding whether the flies are asleep",
-                           snapshot_sleep_states(input_rv$data, input$dbfile, rm$roi_value, t_ms)) %||% list()
+          index <- sleep_index()
+          states <- if (!is.null(index)) snapshot_sleep_states_at(index, t_ms) else list()
           if (!is.null(flies)) {
             flies <- data.table::copy(flies)
             flies[, state := vapply(as.character(roi), function(r) (states[[r]] %||% list(state = "unknown"))$state, character(1))]
           }
           if (isTRUE(input$show_metadata)) {
-            meta <- if (!is.null(input_rv$data)) behavr::meta(input_rv$data)
+            meta <- if (is.null(index) && !is.null(input_rv$data)) behavr::meta(input_rv$data)
             tips <- stats::setNames(lapply(rm$roi_value, function(r) {
               fly <- if (!is.null(flies)) flies[flies$roi == r]
-              fly_snapshot_tip(loaded_fly_meta(meta, input$dbfile, r), r, t_ms, stimulation()$start, rm[roi_value == r, w][1],
+              m <- if (!is.null(index)) index[[as.character(r)]]$m else loaded_fly_meta(meta, input$dbfile, r)
+              fly_snapshot_tip(m, r, t_ms, stimulation()$start, rm[roi_value == r, w][1],
                                fly = fly, sleep = states[[as.character(r)]])
             }), as.character(rm$roi_value))
           }

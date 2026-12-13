@@ -1,3 +1,9 @@
+fslretho 3.17.3
+---------------------------------------------------------------------
+
+* Right-click "Download data (CSV)" of the plots with one value per fly (One value per fly and Groups of the Sleep and Bout analysis tabs, Sleep latency): the file has one row per fly, its id, the metadata columns used (X axis, colours, filters) and its own value, in the column named after the variable (e.g. asleep, latency_first, duration), then the data behind it (hours, bouts, nights) and the label of the value. The mean, sd, sem and number of flies of the groups are no longer repeated on every row of that file, where they were read as the value of each fly: the plots of groups (Groups, Sleep latency) have a second item, "Download group summary (CSV)", with one row per group (the X axis, or all the flies) and its number of flies, mean, sd and sem. No value was wrong: the values of the flies were already their own.
+* Snapshot viewer, Show flies: whether each fly is asleep is looked up in an index of the loaded flies of the recording, made once (when the switch is turned on or another recording or data is chosen), instead of reading the start of the .db and scanning the whole loaded data for every fly at each snapshot shown (with 60 flies of 3 days at 10 s, 0.48 s less per snapshot).
+
 fslretho 3.17.2
 ---------------------------------------------------------------------
 

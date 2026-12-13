@@ -55,20 +55,27 @@ test_that("other plots (no t on the X axis): the rows plotted with the columns u
   expect_equal(max(out$t), 1)
 })
 
-test_that("one value per fly: the flies and the groups' n, mean, sd and sem", {
+test_that("one value per fly: one row per fly with its own value, no group statistics; the groups in their own file", {
   s <- data.table::data.table(id = factor(c("a", "b", "c")), genotype = c("wt", "wt", "mut"), sex = c("F", "M", "F"),
                               value = c(100, 200, NA), hours = 48)
   bars <- fly_values_shown(s, "asleep", NA, "genotype", "Minutes asleep", quote(data[sex %in% c("F", "M"), ]))
   expect_equal(nrow(bars), 3)
   expect_equal(names(bars), c("id", "genotype", "sex", "asleep", "hours", "value_label"))
-  expect_false("group_mean" %in% names(bars))
   groups <- fly_values_shown(s, "asleep", "genotype", NULL, "Minutes asleep")
   expect_equal(nrow(groups), 2) # a fly without a value is not plotted
-  expect_equal(unique(groups$group_mean), 150)
-  expect_equal(unique(groups$group_n), 2L)
-  expect_equal(unique(groups$group_sem), stats::sd(c(100, 200)) / sqrt(2))
+  expect_equal(names(groups), c("id", "genotype", "asleep", "hours", "value_label"))
+  expect_equal(groups$asleep, c(100, 200))
+  expect_false(any(grepl("group|mean|_sd|sem|all_flies", names(groups))))
   all <- fly_values_shown(s, "latency_first", NULL, NULL, "Latency (min)")
-  expect_equal(unique(all$all_flies), "All flies (2)")
+  expect_equal(names(all), c("id", "latency_first", "hours", "value_label"))
+  summary <- group_summary_shown(s, "asleep", "genotype", "Minutes asleep")
+  expect_equal(names(summary), c("genotype", "n_flies", "asleep_mean", "asleep_sd", "asleep_sem", "value_label"))
+  expect_equal(summary$genotype, "wt") # mut has no value
+  expect_equal(summary$asleep_mean, 150)
+  expect_equal(summary$asleep_sem, stats::sd(c(100, 200)) / sqrt(2))
+  one <- group_summary_shown(s, "latency_first")
+  expect_equal(one$group, "All flies")
+  expect_equal(one$n_flies, 2L)
 })
 
 test_that("file names: plot, variable and date", {
@@ -85,6 +92,10 @@ test_that("the plots have their hidden download link", {
   expect_true(grepl('data-plot="sleepSummary-plot"', ui, fixed = TRUE))
   expect_true(grepl('data-plot="sleepSummary-groups"', ui, fixed = TRUE))
   expect_true(grepl('data-plot="sleepLatency-plot"', as.character(sleepLatencyUI("sleepLatency")), fixed = TRUE))
+  # 3.17.3: the plots of the groups also have "Download group summary (CSV)"
+  expect_true(grepl('id="sleepSummary-groups_summary"[^>]*data-plot="sleepSummary-groups" data-label="Download group summary \\(CSV\\)"', ui))
+  expect_true(grepl('id="sleepLatency-plot_summary"[^>]*data-label="Download group summary \\(CSV\\)"', as.character(sleepLatencyUI("sleepLatency"))))
+  expect_true(grepl('id="sleepSummary-plot_data"[^>]*data-label="Download data \\(CSV\\)"', ui))
 })
 
 test_that("the downloads of the one value per fly plots", {
@@ -106,7 +117,10 @@ test_that("the downloads of the one value per fly plots", {
     expect_equal(bars$asleep, (720 + 360) * c(1, 0.5, 0.8, 0.2))
     expect_true("genotype" %in% names(bars))
     groups <- data.table::fread(output$groups_data)
-    expect_true(all(c("group_mean", "group_sd", "group_sem", "group_n") %in% names(groups)))
-    expect_equal(groups$group_n, rep(2L, 4))
+    expect_equal(groups$asleep, bars$asleep)
+    expect_false(any(grepl("^group_", names(groups))))
+    summary <- data.table::fread(output$groups_summary)
+    expect_equal(summary$genotype, c("mut", "wt"))
+    expect_equal(summary$n_flies, c(2L, 2L))
   })
 })

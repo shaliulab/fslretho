@@ -304,8 +304,10 @@ help_plots <- function() {
       "per point or group, with the filters, time window and summary of the plot: the first plot of the Sleep and of the Bout ",
       "analysis tabs (with t on the X axis: per group and bin, t in hours as plotted and in seconds, the mean, sd, sem and number of ",
       "flies of the variable on Y, in the unit of its axis, and the metadata columns used as colour, fill, group, facet or filter), ",
-      "One value per fly and Groups of both tabs, and Sleep latency (one row per fly with its value, and for groups their n, mean, ",
-      "sd and sem). The file is named after the plot, the variable and the date. To get the menu of the browser instead (copy or ",
+      "One value per fly and Groups of both tabs, and Sleep latency (one row per fly: its id, the metadata columns used, and its own ",
+      "value, in a column named after the variable). Groups and Sleep latency also have ", tags$i("Download group summary (CSV)"),
+      ": one row per group (the X axis, or all the flies) with the number of flies and the mean, sd and sem of their values. ",
+      "The file is named after the plot, the variable and the date. To get the menu of the browser instead (copy or ",
       "save the image), hold Shift while right-clicking."
     ),
     tags$p(tags$b("Premade"), " shows the sleep and SD interactions of every fly, without any configuration."),

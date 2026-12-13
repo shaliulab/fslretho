@@ -242,6 +242,12 @@ test_that("asleep of each ROI from the loaded data: the time of the snapshot in 
   expect_equal(snapshot_sleep_states(data, dbfile, 1, 450000)[["1"]]$state, "asleep")
   expect_match(snapshot_sleep_states(data, dbfile, 1, 700000)[["1"]]$why, "outside the data", fixed = TRUE)
   expect_equal(snapshot_sleep_states(NULL, dbfile, 1, 150354)[["1"]]$why, "fly not loaded")
+  # 3.17.3: the index, made once for the data and the recording, gives the same at every snapshot
+  idx <- snapshot_sleep_index(data, dbfile, 1:3)
+  expect_equal(idx[["1"]]$m$id, "f|01")
+  expect_null(idx[["3"]]$m)
+  expect_equal(idx[["2"]]$offset, 19600 - 86400)
+  for (t_ms in c(150354, 450000, 700000, -5000)) expect_identical(snapshot_sleep_states_at(idx, t_ms), snapshot_sleep_states(data, dbfile, 1:3, t_ms))
 })
 
 test_that("the circles: coloured by asleep, no ROI number; every visible ROI a hover target with Show metadata on hover", {

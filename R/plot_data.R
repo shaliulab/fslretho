@@ -3,7 +3,9 @@
 #' A plot with a download of its data has a hidden link next to it (plot_data_link) whose data-plot attribute is the id of
 #' the plot. my_javascript.js opens a small menu "Download data (CSV)" on a right-click of that plot, which clicks the
 #' link; shift + right-click (or right-click on the menu itself) gives the menu of the browser. The file has what the
-#' plot shows, one row per point or group (see esquisse_shown_data and fly_values_shown).
+#' plot shows, one row per point or group (see esquisse_shown_data and fly_values_shown). The plots of one value per
+#' fly by group (Groups, Sleep latency) have a second link and menu item, "Download group summary (CSV)" (3.17.3, see
+#' group_summary_shown): one row per group, kept out of the file of the flies.
 #' @name plot_data
 #' @noRd
 NULL
@@ -11,10 +13,11 @@ NULL
 #' The hidden download link of a plot (see plot_data)
 #' @param plot_id full id of the plot output (with its namespace)
 #' @param link_id full id of the download output
+#' @param label text of its item in the right-click menu (a plot can have several links, one item each)
 #' @noRd
-plot_data_link <- function(plot_id, link_id) {
+plot_data_link <- function(plot_id, link_id, label = "Download data (CSV)") {
   tags$a(id = link_id, class = "shiny-download-link fsl-plot-data-link", href = "", target = "_blank", download = NA,
-         `data-plot` = plot_id, `aria-hidden` = "true", tabindex = "-1", style = "display: none;")
+         `data-plot` = plot_id, `data-label` = label, `aria-hidden` = "true", tabindex = "-1", style = "display: none;")
 }
 
 #' File name of the data of a plot: the plot, the variable and the date, e.g. sleep-analysis_asleep_2026-12-11.csv
@@ -89,12 +92,14 @@ esquisse_shown_data <- function(data, target, y_axis = NULL, code = NULL) {
   out[]
 }
 
-#' What a plot with one value per fly shows (One value per fly, Groups, Sleep latency): one row per fly with the metadata
-#' columns used (X axis, colours, filters), the value (named after the variable), its label (with the unit and period)
-#' and the data behind it (hours, bouts or nights); with groups on the X axis, the n, mean, sd and sem of the group
+#' What a plot with one value per fly shows (One value per fly, Groups, Sleep latency): one row per fly, with its id, the
+#' metadata columns used (X axis, colours, filters), then its own value (named after the variable), the data behind it (hours,
+#' bouts or nights) and the label of the value (with the unit and period). No mean, sd or sem of the groups in it (3.17.3:
+#' repeated on every row they were taken for the values of the flies): see group_summary_shown
 #' @param s the values (see summarise_flies, summarise_bouts, sleep_latency), one row per fly, column value
-#' @param value_name name of the value column in the file
-#' @param group column on the X axis, NULL: one group of all flies; NA: no groups (the bar plot)
+#' @param value_name name of the variable, the name of the column of the values
+#' @param group column on the X axis, NULL: one group of all flies; NA: no groups (the bar plot). With groups, flies
+#' without a value (not plotted) are left out
 #' @param fill column of the colours, or NULL
 #' @param label label of the value (Y axis)
 #' @param code the filters of the plot above (code_filters), for their columns
@@ -102,23 +107,33 @@ esquisse_shown_data <- function(data, target, y_axis = NULL, code = NULL) {
 fly_values_shown <- function(s, value_name, group = NA, fill = NULL, label = NULL, code = NULL) {
   d <- data.table::as.data.table(s)
   grouped <- is.null(group) || !is.na(group)
-  if (grouped && is.null(group)) {
-    d[, all_flies := sprintf("All flies (%d)", sum(!is.na(value)))]
-    group <- "all_flies"
-  }
-  if (!grouped) group <- NULL
+  if (!grouped || is.null(group)) group <- NULL
   if (grouped) d <- d[!is.na(value)]
   filters <- filter_columns(code, d)
-  keep <- unique(c("id", group, fill, filters, "value", intersect(c("hours", "hours_shown", "n_bouts", "nights"), names(d))))
-  out <- d[, intersect(keep, names(d)), with = FALSE]
+  meta_cols <- intersect(unique(c(group, fill, filters)), names(d))
+  meta_cols <- setdiff(meta_cols, c("id", "value"))
+  extra <- intersect(c("hours", "hours_shown", "n_bouts", "nights"), names(d))
+  out <- d[, c("id", meta_cols, "value", extra), with = FALSE]
   out[, id := as.character(id)]
   if (!is.null(label)) out[, value_label := label]
-  if (grouped && group %in% names(out)) {
-    out[, `:=`(group_n = sum(!is.na(value)), group_mean = mean(value, na.rm = TRUE),
-               group_sd = if (sum(!is.na(value)) > 1) stats::sd(value, na.rm = TRUE) else NA_real_), by = group]
-    out[, group_sem := group_sd / sqrt(group_n)]
-    data.table::setorderv(out, group)
-  }
   data.table::setnames(out, "value", value_name)
+  out[]
+}
+
+#' Groups of a plot of one value per fly (Groups, Sleep latency): one row per group (the X axis; all the flies when
+#' there is none) with the number of flies, the mean, sd and sem of their values. Right-click "Download group summary (CSV)"
+#' @inheritParams fly_values_shown
+#' @noRd
+group_summary_shown <- function(s, value_name, group = NULL, label = NULL, code = NULL) {
+  d <- data.table::as.data.table(s)[!is.na(value)]
+  if (is.null(group)) {
+    d[, group := "All flies"]
+    group <- "group"
+  }
+  out <- d[, .(n_flies = .N, mean = mean(value), sd = if (.N > 1) stats::sd(value) else NA_real_), by = group]
+  out[, sem := sd / sqrt(n_flies)]
+  data.table::setorderv(out, group)
+  data.table::setnames(out, c("mean", "sd", "sem"), paste0(value_name, c("_mean", "_sd", "_sem")))
+  if (!is.null(label)) out[, value_label := label]
   out[]
 }

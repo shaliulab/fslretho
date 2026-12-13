@@ -305,41 +305,48 @@ $(document).on('shiny:bound', function (e) {
 })();
 
 // Right-click a plot > "Download data (CSV)": what the plot shows (see plot_data.R). Each plot with this menu has a hidden
-// download link (.fsl-plot-data-link) whose data-plot is the id of the plot. Shift + right-click opens the menu of the
-// browser instead (e.g. to copy or save the image).
+// download link (.fsl-plot-data-link) whose data-plot is the id of the plot; a plot can have several (3.17.3: the plots of
+// the groups also "Download group summary (CSV)"), one item each, labelled by its data-label. Shift + right-click opens the
+// menu of the browser instead (e.g. to copy or save the image).
 (function () {
   var menu = null;
   function close() {
     if (menu) { menu.remove(); menu = null; }
   }
-  function linkFor(target) {
+  function linksFor(target) {
     var links = document.querySelectorAll('a.fsl-plot-data-link');
+    var found = [], plot = null;
     for (var i = 0; i < links.length; i++) {
-      var plot = document.getElementById(links[i].getAttribute('data-plot'));
-      if (plot && plot.contains(target)) return {link: links[i], plot: plot};
+      var p = document.getElementById(links[i].getAttribute('data-plot'));
+      if (p && p.contains(target)) { found.push(links[i]); plot = p; }
     }
-    return null;
+    return found.length ? {links: found, plot: plot} : null;
   }
   document.addEventListener('contextmenu', function (e) {
     if (e.shiftKey) { close(); return; }               // the browser's own menu
     if (menu && menu.contains(e.target)) return;
-    var found = linkFor(e.target);
+    var found = linksFor(e.target);
     close();
     if (!found || !found.plot.querySelector('img')) return;  // nothing drawn yet: the browser's menu
     e.preventDefault();
     menu = document.createElement('div');
     menu.className = 'fsl-plot-menu';
     menu.setAttribute('role', 'menu');
-    var item = document.createElement('button');
-    item.type = 'button';
-    item.className = 'fsl-plot-menu-item';
-    item.setAttribute('role', 'menuitem');
-    item.innerHTML = '<i class="fa fa-download" aria-hidden="true"></i> Download data (CSV)';
-    item.addEventListener('click', function () { found.link.click(); close(); });
+    var first = null;
+    found.links.forEach(function (link) {
+      var item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'fsl-plot-menu-item';
+      item.setAttribute('role', 'menuitem');
+      item.innerHTML = '<i class="fa fa-download" aria-hidden="true"></i> ';
+      item.appendChild(document.createTextNode(link.getAttribute('data-label') || 'Download data (CSV)'));
+      item.addEventListener('click', function () { link.click(); close(); });
+      menu.appendChild(item);
+      if (!first) first = item;
+    });
     var hint = document.createElement('div');
     hint.className = 'fsl-plot-menu-hint';
     hint.textContent = 'Shift + right-click: menu of the browser';
-    menu.appendChild(item);
     menu.appendChild(hint);
     document.body.appendChild(menu);
     var left = e.clientX, top = e.clientY;
@@ -347,7 +354,7 @@ $(document).on('shiny:bound', function (e) {
     if (top + menu.offsetHeight > window.innerHeight) top = Math.max(0, window.innerHeight - menu.offsetHeight - 4);
     menu.style.left = left + 'px';
     menu.style.top = top + 'px';
-    item.focus();
+    first.focus();
   });
   document.addEventListener('mousedown', function (e) { if (menu && !menu.contains(e.target)) close(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });

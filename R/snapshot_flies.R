@@ -282,25 +282,40 @@ FLY_STATE_COLOURS <- c(asleep = "#56B4E9", awake = "#E69F00", unknown = "#A0A0A0
 #' @param t time in seconds since ZT0, as d$t
 #' @return list(state = "asleep", "awake" or "unknown", why (unknown: the reason), window = c(start, end))
 #' @noRd
-fly_sleep_state <- function(d, t) {
-  unknown <- function(why) list(state = "unknown", why = why, window = NULL)
-  if (is.null(d) || nrow(d) == 0 || !"asleep" %in% names(d)) return(unknown("no sleep scoring in the data"))
+fly_sleep_state <- function(d, t) fly_sleep_lookup(fly_sleep_prep(d), t)
+
+#' What fly_sleep_state needs of the scored data of a fly, computed once (3.17.3: not again at each snapshot shown)
+#' @param d scored data of one fly, as in fly_sleep_state
+#' @return list(ts, asleep, lengths: the window lengths of the fly, the spacings of its windows that recur), or
+#' list(none = TRUE) without data or sleep scoring
+#' @noRd
+fly_sleep_prep <- function(d) {
+  if (is.null(d) || nrow(d) == 0 || !"asleep" %in% names(d)) return(list(none = TRUE))
   ts <- d$t
-  i <- findInterval(t, ts)
-  if (i == 0) return(unknown("the time of the snapshot is outside the data of the fly"))
   # a window lasts until the next one, unless they are further apart than the window lengths of the fly (the spacings
   # that recur: one per scoring), i.e. there is a gap: then it lasts as the window before it
   gaps <- diff(ts)
   counts <- table(gaps[gaps > 0])
   lengths <- as.numeric(names(counts)[counts >= 2])
   if (length(lengths) == 0) lengths <- as.numeric(names(counts))
+  list(none = FALSE, ts = ts, asleep = d$asleep, lengths = lengths)
+}
+
+#' fly_sleep_state from fly_sleep_prep
+#' @noRd
+fly_sleep_lookup <- function(p, t) {
+  unknown <- function(why) list(state = "unknown", why = why, window = NULL)
+  if (isTRUE(p$none)) return(unknown("no sleep scoring in the data"))
+  ts <- p$ts
+  i <- findInterval(t, ts)
+  if (i == 0) return(unknown("the time of the snapshot is outside the data of the fly"))
   after <- if (i < length(ts)) ts[i + 1] - ts[i] else NA
   before <- if (i > 1) ts[i] - ts[i - 1] else NA
-  len <- if (!is.na(after) && after %in% lengths) after else if (!is.na(before) && before %in% lengths) before else NA
+  len <- if (!is.na(after) && after %in% p$lengths) after else if (!is.na(before) && before %in% p$lengths) before else NA
   if (is.na(len)) return(unknown("the time of the snapshot is outside the data of the fly"))
   window <- c(ts[i], ts[i] + len)
   if (t >= window[2]) return(unknown("the time of the snapshot is outside the data of the fly"))
-  a <- d$asleep[i]
+  a <- p$asleep[i]
   if (is.na(a)) return(list(state = "unknown", why = "not scored at this time", window = window))
   list(state = if (isTRUE(as.logical(a))) "asleep" else "awake", why = NULL, window = window)
 }
@@ -313,20 +328,47 @@ fly_sleep_state <- function(d, t) {
 #' @return list named by ROI, of fly_sleep_state (unknown with why "fly not loaded" for an ROI without a loaded fly)
 #' @noRd
 snapshot_sleep_states <- function(data, dbfile, rois, t_ms) {
+  snapshot_sleep_states_at(snapshot_sleep_index(data, dbfile, rois), t_ms)
+}
+
+#' What snapshot_sleep_states needs for every ROI of a recording, computed once for the loaded data and the recording
+#' (3.17.3; before, at every snapshot shown: the .db opened for its start, the whole loaded data scanned for each fly,
+#' its window lengths found again)
+#' @inheritParams snapshot_sleep_states
+#' @return list named by ROI of list(m: loaded_fly_meta or NULL, offset: seconds to add to the time since the recording
+#' started to get the time of the data, prep: fly_sleep_prep)
+#' @noRd
+snapshot_sleep_index <- function(data, dbfile, rois) {
   meta <- if (!is.null(data)) behavr::meta(data)
+  ms <- lapply(rois, function(roi) loaded_fly_meta(meta, dbfile, roi))
+  loaded <- !vapply(ms, is.null, logical(1))
   start <- NULL
-  out <- lapply(rois, function(roi) {
-    m <- loaded_fly_meta(meta, dbfile, roi)
-    if (is.null(m)) return(list(state = "unknown", why = "fly not loaded", window = NULL))
-    if (is.null(start)) start <<- as.POSIXct(as.numeric(scopr::get_metadata(dbfile)$date_time), origin = "1970-01-01", tz = "GMT")
+  rows <- NULL
+  if (any(loaded)) {
+    start <- as.POSIXct(as.numeric(scopr::get_metadata(dbfile)$date_time), origin = "1970-01-01", tz = "GMT")
+    fids <- vapply(ms[loaded], function(m) as.character(m$id), character(1))
+    cols <- intersect(c("t", "asleep"), names(data))
+    d <- data.table::as.data.table(data)[as.character(id) %in% fids, c("id", cols), with = FALSE]
+    rows <- split(d[, cols, with = FALSE], as.character(d$id))
+  }
+  out <- lapply(seq_along(rois), function(k) {
+    m <- ms[[k]]
+    if (is.null(m)) return(list(m = NULL))
     # as snapshot_offset: t since ZT0 = t since the recording started + ms_after_ref / 1000, minus the SD shift
     offset <- scopr::get_ms_after_ref(list(date_time = start), m$reference_hour) / 1000 - sd_shift_seconds(m)
-    fid <- m$id
-    cols <- intersect(c("t", "asleep"), names(data))
-    d <- data[data$id == fid, cols, with = FALSE]
-    fly_sleep_state(d, t_ms / 1000 + offset)
+    d <- rows[[as.character(m$id)]]
+    list(m = m, offset = offset, prep = fly_sleep_prep(if (is.null(d)) data.table::data.table() else d))
   })
   stats::setNames(out, as.character(rois))
+}
+
+#' snapshot_sleep_states from snapshot_sleep_index
+#' @noRd
+snapshot_sleep_states_at <- function(index, t_ms) {
+  lapply(index, function(x) {
+    if (is.null(x$m)) return(list(state = "unknown", why = "fly not loaded", window = NULL))
+    fly_sleep_lookup(x$prep, t_ms / 1000 + x$offset)
+  })
 }
 
 #' What the panel under the snapshot says of an ROI hovered (Show metadata on hover): the ROI, whether its fly is asleep,

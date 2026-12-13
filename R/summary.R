@@ -341,6 +341,7 @@ flySummaryUI <- function(id, note = NULL) {
     fluidRow(column(4, uiOutput(ns("group_ui")))),
     plotOutput(ns("groups"), height = "450px"),
     plot_data_link(ns("groups"), ns("groups_data")),
+    plot_data_link(ns("groups"), ns("groups_summary"), "Download group summary (CSV)"),
     window_output(ns("groups_window")),
     helpText("One point per fly: the variable on the Y axis of the first plot, over the period chosen above, grouped by the variable on the X axis. Hover a point to see which fly it is.")
   ))
@@ -491,6 +492,14 @@ flySummaryServer <- function(id, plot_rv, meta_rv, vars, plot_y = reactive(NULL)
       )
       # the link is hidden: its href must be set anyway
       outputOptions(output, "groups_data", suspendWhenHidden = FALSE)
+      output$groups_summary <- downloadHandler(
+        filename = function() plot_data_filename(paste0(tab, "-group-summary"), group_var()),
+        content = function(file) {
+          s <- req(group_values())
+          data.table::fwrite(group_summary_shown(s, group_var(), req(input$group), summary_label(group_var(), input$period)), file)
+        }
+      )
+      outputOptions(output, "groups_summary", suspendWhenHidden = FALSE)
 
       output_rv
     }
