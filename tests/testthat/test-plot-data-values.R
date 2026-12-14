@@ -164,7 +164,7 @@ test_that("the Spectrogram (tiles of power by t and period): per t and period, t
     power = c(1, 5, 2, 6, 3, 9, 4, 10, 7, 7, 8, 8)
   )
   out <- esquisse_shown_data(spec, list(xvar = "t", yvar = "period"), z = "power")
-  expect_equal(names(out)[1:9], c("t", "t_unit", "t_seconds", "period", "period_unit", "period_seconds", "power_mean", "power_sd", "power_sem"))
+  expect_equal(names(out)[1:11], c("t", "t_unit", "t_seconds", "period", "period_unit", "period_seconds", "power_mean", "power_sd", "power_sem", "n_rows", "n_flies"))
   expect_equal(nrow(out), 4)
   ref <- spec[, .(mean = mean(power), sd = stats::sd(power), n = .N), by = .(t, period)][order(t, period)]
   expect_equal(out$power_mean, ref$mean)
@@ -178,4 +178,15 @@ test_that("the Spectrogram (tiles of power by t and period): per t and period, t
   expect_true(is.na(g[genotype == "mut"]$power_sd[1]))
   # without z (other plots) as before
   expect_true("period_mean" %in% names(esquisse_shown_data(spec, list(xvar = "t", yvar = "period"))))
+  expect_equal(out$n_rows, rep(3L, 4))
+  # zeitgebr's CWT spectrogram has up to 2 rows per fly, t and period: the mean is the tile value (the mean of the rows,
+  # as stat_tile_etho), sd and sem over the same rows, with n_rows and n_flies; here fly a has 2 rows, b 1 and c 3
+  two <- data.table::data.table(id = c("a", "a", "b", "c", "c", "c"), t = 0, period = 86400, power = c(1, 3, 10, 4, 5, 6))
+  o2 <- esquisse_shown_data(two, list(xvar = "t", yvar = "period"), z = "power")
+  expect_equal(o2$n_flies, 3L)
+  expect_equal(o2$n_rows, 6L)
+  expect_equal(o2$power_mean, mean(two$power))
+  expect_equal(o2$power_mean, two[, .(value = mean(power)), by = "t,period"]$value)
+  expect_equal(o2$power_sd, stats::sd(two$power))
+  expect_equal(o2$power_sem, stats::sd(two$power) / sqrt(6))
 })

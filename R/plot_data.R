@@ -53,7 +53,9 @@ kept_values <- function(x) {
 #' @param y_axis NULL or the rescaling of Y (list(var, factor, divisor, label), see sleep_y_axis)
 #' @param code the filters (code_filters of esquisse)
 #' @param z the variable of the colour of the tiles (the Spectrogram: power), or NULL. With t on X, each tile is the mean
-#' of z of the flies at its t and Y (period): one row per group, t and Y with the mean, sd, sem and number of flies of z
+#' of z of the rows at its t and Y (period), as the plot colours it: one row per group, t and Y with the mean, sd and sem
+#' of z over those rows, their number (n_rows) and the number of flies (zeitgebr's spectrogram has up to 2 rows per fly,
+#' t and period: the two 15-min samples of each 30-min window)
 #' (3.17.3; before, the values on Y were averaged, which the plot does not show)
 #' @return data.table
 #' @noRd
@@ -65,13 +67,16 @@ esquisse_shown_data <- function(data, target, y_axis = NULL, code = NULL, z = NU
   filters <- setdiff(filter_columns(code, d), c(groups, x, y, z))
   if (!is.null(z) && z %in% names(d) && identical(x, "t") && !is.na(y) && y %in% names(d)) {
     d[, fsl_z := as.numeric(get(z))]
+    # the tile value is the mean of all the rows at its t and Y (stat_tile_etho), and zeitgebr's spectrogram has up to 2
+    # rows per fly there: mean, sd and sem over the same rows (n_rows), with the number of flies next to it
     out <- d[, c(
-      list(n_flies = data.table::uniqueN(id[!is.na(fsl_z)]),
+      list(n_rows = sum(!is.na(fsl_z)),
+           n_flies = data.table::uniqueN(id[!is.na(fsl_z)]),
            mean = if (any(!is.na(fsl_z))) mean(fsl_z, na.rm = TRUE) else NA_real_,
            sd = if (sum(!is.na(fsl_z)) > 1) stats::sd(fsl_z, na.rm = TRUE) else NA_real_),
       lapply(stats::setNames(filters, filters), function(col) kept_values(get(col)))
     ), by = c(groups, "t", y)]
-    out[, sem := sd / sqrt(n_flies)]
+    out[, sem := sd / sqrt(n_rows)]
     out[, `:=`(t_seconds = t, t = t / 3600, t_unit = "hours")]
     ycols <- y
     if (y == "period") {
@@ -80,7 +85,7 @@ esquisse_shown_data <- function(data, target, y_axis = NULL, code = NULL, z = NU
       ycols <- c("period", "period_unit", "period_seconds")
     }
     data.table::setnames(out, c("mean", "sd", "sem"), paste0(z, c("_mean", "_sd", "_sem")))
-    first <- c(groups, "t", "t_unit", "t_seconds", ycols, paste0(z, c("_mean", "_sd", "_sem")), "n_flies")
+    first <- c(groups, "t", "t_unit", "t_seconds", ycols, paste0(z, c("_mean", "_sd", "_sem")), "n_rows", "n_flies")
     data.table::setcolorder(out, c(first, setdiff(names(out), first)))
     data.table::setorderv(out, c(groups, "t_seconds", ycols[length(ycols)]))
     return(out[])
