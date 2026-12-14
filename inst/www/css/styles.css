@@ -516,12 +516,38 @@ li.fsl-account-name {
 
 /* Recordings without snapshots: a wide notification, as it has full paths */
 #shiny-notification-fsl_no_snapshots,
-#shiny-notification-fsl_damaged_load {
+#shiny-notification-fsl_damaged_load,
+#shiny-notification-fsl_duplicates,
+#shiny-notification-fsl_flyhostel {
   --fsl-width: min(680px, calc(100vw - 30px));
   width: var(--fsl-width);
   /* wider than the panel of the notifications: it grows to the left */
   margin-left: calc(100% - var(--fsl-width));
   opacity: 1;
+}
+/* Metadata rows of the same fly (3.17.4): the rows left out, and the flies in several flyhostel experiments */
+#shiny-notification-fsl_duplicates,
+#shiny-notification-fsl_flyhostel {
+  --fsl-width: min(900px, calc(100vw - 30px));
+}
+.fsl-duplicates > div + div {
+  margin-top: 10px;
+}
+.fsl-duplicates-table,
+.fsl-flyhostel-table {
+  display: block;
+  max-height: 30vh;
+  overflow: auto;
+  margin: 6px 0;
+  font-size: 12px;
+  background: transparent;
+}
+.fsl-duplicates-table td,
+.fsl-duplicates-table th,
+.fsl-flyhostel-table td,
+.fsl-flyhostel-table th {
+  padding: 2px 6px !important;
+  vertical-align: top;
 }
 .fsl-snapshots-warning ul {
   max-height: 30vh;

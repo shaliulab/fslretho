@@ -53,21 +53,22 @@ test_that("the library lets the users listed select flies and keeps the selectio
       session$setInputs(dates = as.Date(c(lab_today(), lab_today())))
       expect_equal(nrow(selected_flies()), 0)
       session$setInputs(dates = as.Date(c("2023-01-01", "2024-03-01")))
-      expect_equal(nrow(selected_flies()), 4)
+      # 5: the library keeps both rows of the fly described in both sheets (Link & load decides)
+      expect_equal(nrow(selected_flies()), 5)
 
       session$setInputs(columns = c("genotype", "sex"))
       session$setInputs(value_genotype = "iso31")
-      expect_equal(nrow(selected_flies()), 2)
+      expect_equal(nrow(selected_flies()), 3)
       session$setInputs(value_sex = "FEM")
       expect_equal(nrow(selected_flies()), 1)
       # clearing a box keeps every value
       session$setInputs(value_sex = NULL)
-      expect_equal(nrow(selected_flies()), 2)
+      expect_equal(nrow(selected_flies()), 3)
 
       session$setInputs(use_load = 1)
       ch <- chosen()
       expect_true(ch$load)
-      expect_equal(nrow(read_metadata(ch$path)), 2)
+      expect_equal(nrow(read_metadata(ch$path)), 3)
       expect_equal(ch$query$filters$genotype, "iso31")
 
       session$setInputs(save_name = "iso31 flies", save_confirm = 1)
@@ -78,7 +79,7 @@ test_that("the library lets the users listed select flies and keeps the selectio
       expect_equal(nrow(selected_flies()), 1)
       session$setInputs(saved = "iso31_flies", open_saved = 1)
       expect_equal(state$filters$genotype, "iso31")
-      expect_equal(nrow(selected_flies()), 2)
+      expect_equal(nrow(selected_flies()), 3)
 
       # signing out hides the library and forgets the selection
       who(NULL)

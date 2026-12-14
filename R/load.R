@@ -373,6 +373,24 @@ link_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_
   # the row of the metadata file of each row kept
   file_rows <- select_batch_rows(metadata, batches)
   metadata <- metadata[file_rows]
+  # how a row is called in the messages, e.g. "high-res (iso31, row 12)"
+  row_labels <- function(m, rows) {
+    labels <- sprintf("row %d", rows + 1)
+    if ("genotype" %in% names(m)) labels <- sprintf("%s, %s", m$genotype, labels)
+    if ("sheet" %in% names(m)) labels <- sprintf("%s (%s)", m$sheet, labels)
+    labels
+  }
+  # the same ethoscope fly in several flyhostel experiments (one row each, different flyhostel_date): one row,
+  # so it is loaded once (3.17.4, see merge_flyhostel)
+  same_fly <- NULL
+  if (identical(monitor, "ethoscope")) {
+    fh <- merge_flyhostel(metadata, row_labels(metadata, file_rows))
+    if (!is.null(fh$merged)) {
+      metadata <- fh$metadata
+      file_rows <- file_rows[fh$keep]
+      same_fly <- fh$merged
+    }
+  }
   # problems are reported with the rows of the metadata file
   in_file <- function(problems) {
     problems <- data.table::copy(problems)
@@ -396,11 +414,29 @@ link_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_
 
   metadata[, fsl_row := seq_len(.N)]
   bad <- sort(unique(unlist(errors$row_ids)))
-  # the same fly twice (a warning for ethoscopes): only the first row is used
-  key <- intersect(c("machine_name", "date", "time", "region_id"), names(metadata))
-  duplicate <- if (identical(monitor, "ethoscope") && all(c("machine_name", "date") %in% key)) {
-    which(duplicated(metadata, by = key))
-  } else integer(0)
+  # the same fly twice (same ethoscope, date and ROI; a warning for ethoscopes): the row started latest is used,
+  # whatever the order of the rows (3.17.4; before, the first row). A row with a problem (e.g. no recording at its
+  # time) is a row that cannot be linked: then none of the rows of that fly is used
+  duplicates <- NULL
+  duplicate <- integer(0)
+  candidates <- seq_len(nrow(metadata))
+  if (identical(monitor, "ethoscope") && all(c("machine_name", "date") %in% names(metadata))) {
+    m <- metadata[candidates]
+    k <- duplicate_keys(m)
+    colliding <- m[k %in% k[duplicated(k)], .(machine_name, date)]
+    if (nrow(colliding) > 0) {
+      recordings <- if (remote) index_recordings(remote_dir, index_file, colliding) else local_recordings(result_dir, colliding)
+      unlinked <- rep(NA_character_, length(candidates))
+      for (r in bad) {
+        p <- errors$problem[vapply(errors$row_ids, function(ids) r %in% ids, logical(1))]
+        unlinked[r] <- sprintf("row %d: %s", file_rows[r] + 1, paste(p, collapse = "; "))
+      }
+      resolved <- resolve_duplicates(m, recordings, row_labels(m, file_rows[candidates]), unlinked)
+      duplicates <- resolved$dropped
+      # the rows with a problem are listed with it (and why the others of their fly are not used)
+      duplicate <- setdiff(candidates[!resolved$keep], bad)
+    }
+  }
 
   to_link <- metadata[!fsl_row %in% c(bad, duplicate)]
   linked <- NULL
@@ -483,14 +519,19 @@ link_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_
     }
     out
   }
-  first_copy <- function(r) {
-    same <- metadata[r, key, with = FALSE][metadata, on = key, nomatch = NULL]
-    min(same$fsl_row)
+  duplicate_message <- function(r) {
+    d <- duplicates[candidates[row] == r]
+    if (isTRUE(d$decided[1])) {
+      sprintf("Same fly (ethoscope, date and ROI) as row %d, which is used instead: %s.",
+              file_rows[candidates[d$kept_row[1]]] + 1, d$reason[1])
+    } else {
+      sprintf("Same fly (ethoscope, date and ROI) as other rows, and none of them is used: %s.", d$reason[1])
+    }
   }
   flies <- data.table::rbindlist(c(
     list(flies),
-    lapply(bad, function(r) unlinked(r, row_messages(errors, r))),
-    lapply(duplicate, function(r) unlinked(r, sprintf("Same fly as row %d: only the first row is used.", file_rows[first_copy(r)] + 1))),
+    lapply(bad, function(r) unlinked(r, if (r %in% duplicates$row) paste(row_messages(errors, r), duplicate_message(r)) else row_messages(errors, r))),
+    lapply(duplicate, function(r) unlinked(r, duplicate_message(r))),
     list(unlinked(not_found, not_found_message(not_found)))
   ), use.names = TRUE)
 
@@ -505,10 +546,11 @@ link_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_
   usable <- if (!is.null(linked)) linked[as.character(id) %in% flies[status != "error", id]]
   if (is.null(usable) || nrow(usable) == 0) {
     return(list(problems = found_in_file, monitor = monitor, flies = flies, note = note, no_snapshots = no_snapshots,
-                damaged = damaged, title = "None of the flies in the metadata can be loaded: the reason is given for each row"))
+                damaged = damaged, duplicates = duplicates, same_fly = same_fly,
+                title = "None of the flies in the metadata can be loaded: the reason is given for each row"))
   }
   list(problems = found_in_file, monitor = monitor, linked = usable, flies = flies, note = note, no_snapshots = no_snapshots,
-       damaged = damaged)
+       damaged = damaged, duplicates = duplicates, same_fly = same_fly)
 }
 
 #' Load and score the flies of a linked metadata (see link_dataset)
@@ -1027,6 +1069,23 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
             if (!is.null(warning)) {
               message(recordings_log(res$damaged, res$no_snapshots))
               showNotification(warning, type = "warning", duration = NULL, id = "fsl_no_snapshots")
+            }
+            # rows of a fly described twice: the one started latest is used, the others are listed (3.17.4)
+            removeNotification("fsl_duplicates")
+            if (!is.null(res$duplicates) && nrow(res$duplicates) > 0) {
+              message(sprintf("Metadata rows left out for another row of the same fly: %s",
+                              paste(sprintf("%s %s ROI %s %s (kept: %s; %s)", res$duplicates$label, res$duplicates$machine_name,
+                                            res$duplicates$region_id, res$duplicates$date, res$duplicates$kept_label,
+                                            res$duplicates$reason), collapse = " | ")))
+              showNotification(duplicates_message(res$duplicates), type = "warning", duration = NULL, id = "fsl_duplicates")
+            }
+            # the same fly in several flyhostel experiments: loaded once (3.17.4)
+            removeNotification("fsl_flyhostel")
+            if (!is.null(res$same_fly) && nrow(res$same_fly) > 0) {
+              message(sprintf("Flies in several flyhostel experiments, loaded once: %s",
+                              paste(sprintf("%s ROI %s %s (flyhostel_date %s; %s)", res$same_fly$machine_name, res$same_fly$region_id,
+                                            res$same_fly$date, res$same_fly$flyhostel_date, res$same_fly$rows), collapse = " | ")))
+              showNotification(flyhostel_message(res$same_fly), type = "message", duration = NULL, id = "fsl_flyhostel")
             }
             loaded(NULL)
             if (nrow(res$flies) == 0) {

@@ -299,3 +299,32 @@ test_that("a session saved with the Microbehavior and distance annotations opens
     expect_true(all(c("microbehavior", "sum_movement") %in% names(readRDS(file.path(shared, "M.rds"))$data)))
   })
 })
+
+test_that("a fly in two flyhostel experiments is one fly in the session and after reload; a real collision stays out (3.17.4)", {
+  meta <- c("machine_name,date,region_id,reference_hour,genotype,flyhostel_date,basedir",
+            "E_029,2016-01-25,1,7,a,2016-01-27,/fh/b", "E_029,2016-01-25,1,7,a,2016-01-26,/fh/a",
+            "E_029,2016-01-25,2,7,a,NONE,NONE", "E_029,2016-01-25,2,7,b,NONE,NONE")
+  shared <- tempfile("sessions")
+  dir.create(shared)
+  with_conf(list(folders = list(sessions = list(path = shared)), scopr = list(folders = list(results = list(path = example_results())))), {
+    reload <- reactiveVal(0)
+    testServer(reload_app, args = list(reload = reload), {
+      session$setInputs(`load-metadata` = csv(meta), `load-result_dir` = example_results(), `load-source` = "local")
+      session$setInputs(`load-link_load` = 1)
+      check <- function(rv) {
+        m <- behavr::meta(rv$data)
+        expect_equal(as.integer(m$region_id), 1L)
+        expect_equal(m$flyhostel_date, "2016-01-26; 2016-01-27")
+        expect_equal(m$basedir, "/fh/a; /fh/b")
+      }
+      check(shown)
+      session$setInputs(`sessions-name` = "FH", `sessions-save` = 1)
+      session$setInputs(`sessions-session` = "shared/FH", `sessions-load` = 1)
+      check(shown)
+      reload(1)
+      session$flushReact()
+      check(load$dataset)
+      check(shown)
+    })
+  })
+})

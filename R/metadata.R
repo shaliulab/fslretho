@@ -575,14 +575,18 @@ check_metadata <- function(metadata, result_dir = NULL, monitor = metadata_monit
     )
   }
 
-  key <- intersect(c("machine_name", "date", "time", "region_id"), cols)
+  key <- intersect(DUPLICATE_KEY, cols)
   if (all(c("machine_name", "date") %in% key)) {
-    dup <- which(duplicated(metadata, by = key) | duplicated(metadata, by = key, fromLast = TRUE))
+    k <- duplicate_keys(metadata)
+    # the same fly in several flyhostel experiments is loaded once (see merge_flyhostel): not a problem
+    dup <- setdiff(which(k %in% k[duplicated(k)]), unlist(flyhostel_groups(metadata)))
     if (length(dup) > 0) {
       problems[[length(problems) + 1]] <- new_problem(
         "warning", paste(key, collapse = ", "), dup,
-        "Several rows describe the same fly (same ethoscope, date and region_id)",
-        "Only the first of them is used. Check for copy-paste errors in machine_name, date or region_id."
+        "Several rows describe the same fly (same ethoscope, date and region_id), and not as several flyhostel experiments (different flyhostel_date, the other columns the same)",
+        paste("The row whose recording started latest is used, the others are left out; if that cannot be decided",
+              "(e.g. no time column, so they are all linked to the last recording of the day), none of them is used.",
+              "Add a time column (HH:MM:SS, the start of the recording) to say which flies were loaded when.")
       )
     }
     if (!is.null(result_dir) && nzchar(result_dir)) {

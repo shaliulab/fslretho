@@ -23,7 +23,8 @@ load_with <- function(metadata_lines, select = NULL) {
     session$setInputs(link = 1)
     if (!is.null(select)) session$setInputs(selection = list(token = token(), ids = as.list(select)))
     if (!is.null(linked()$linked)) session$setInputs(load = 1)
-    result <<- list(data = output_rv$data, problems = problems(), flies = if (!is.null(linked())) flies(), selected = selected())
+    result <<- list(data = output_rv$data, problems = problems(), flies = if (!is.null(linked())) flies(), selected = selected(),
+                    duplicates = if (!is.null(linked())) linked()$duplicates)
   })
   result
 }
@@ -91,10 +92,12 @@ test_that("nothing is linked when the whole metadata has a problem", {
   expect_match(res$problems$problem, "Column 'date' is missing")
 })
 
-test_that("duplicated flies are linked once", {
+test_that("duplicated flies linked to the same recording are not loaded: which one to keep cannot be decided", {
   res <- load_with(c("machine_name,date,region_id,reference_hour", "E_029,2016-01-25,1,7", "E_029,2016-01-25,1,7"))
-  expect_equal(nrow(behavr::meta(res$data)), 1)
-  expect_match(res$flies[fsl_row == 2, message], "Same fly as row 2")
+  expect_null(res$data)
+  expect_equal(nrow(res$duplicates), 2)
+  expect_false(any(res$duplicates$decided))
+  for (r in 1:2) expect_match(res$flies[fsl_row == r, message], "as other rows, and none of them is used: cannot decide", fixed = TRUE)
 })
 
 test_that("DAM data is loaded and scored with sleepr::sleep_dam_annotation", {

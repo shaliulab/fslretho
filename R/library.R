@@ -109,13 +109,15 @@ library_dates <- function(flies, today = lab_today()) {
 
 #' Read the sheets of the library into one table of flies with an ethoscope recording
 #'
-#' Rows without a recording (machine_name empty or NONE, or a date not in YYYY-MM-DD format) are left out,
-#' and so are the copies of a fly found in several sheets (same machine_name, date and region_id): the
-#' first sheet is kept.
+#' Rows without a recording (machine_name empty or NONE, or a date not in YYYY-MM-DD format) are left out.
+#' The rows of a fly found in several sheets or rows (same machine_name, date and region_id) are all kept: the Load tab
+#' links them and keeps the one whose recording started latest (see resolve_duplicates).
 #' @param files paths of the sheets
 #' @param tables their content, if already read (see read_sheets)
 #' @return list with flies (data.table of character columns, with the column sheet), and the number of rows
-#' left out: no_recording and duplicated; unreadable (named character, file -> error)
+#' left out (no_recording), the number of rows of flies described by several rows (duplicated: they are all kept, the
+#' Load tab decides which one is linked, see resolve_duplicates; not counting the rows of a fly in several flyhostel
+#' experiments, see merge_flyhostel), and unreadable (named character, file -> error)
 #' @noRd
 read_library <- function(files, tables = read_sheets(files)) {
   labels <- sheet_labels(basename(files))
@@ -135,10 +137,13 @@ read_library <- function(files, tables = read_sheets(files)) {
   recorded <- !is.na(machine) & nzchar(machine) & toupper(machine) != "NONE" & is_iso_date(trimws(flies$date))
   result$no_recording <- sum(!recorded)
   flies <- flies[recorded]
-  key <- intersect(c("machine_name", "date", "region_id"), names(flies))
-  copies <- duplicated(flies, by = key)
-  result$duplicated <- sum(copies)
-  result$flies <- flies[!copies]
+  # rows of the same fly (same ethoscope, date and ROI) in several sheets or rows are all kept here: which one is
+  # linked (the one whose recording started latest, or none if that cannot be decided) is decided by linking them,
+  # in the Load tab (3.17.4; before, the first sheet won here)
+  same <- colliding_rows(flies)
+  same[unlist(flyhostel_groups(flies))] <- FALSE
+  result$duplicated <- sum(same)
+  result$flies <- flies
   result
 }
 
@@ -469,9 +474,11 @@ libraryServer <- function(id, user, busy = reactive(FALSE)) {
         d <- library_data()
         s <- selected_flies()
         left_out <- c(
-          if (d$no_recording > 0) sprintf("%d row(s) without an ethoscope recording (machine_name or date missing)", d$no_recording),
-          if (d$duplicated > 0) sprintf("%d copies of flies already in another sheet", d$duplicated)
+          if (d$no_recording > 0) sprintf("%d row(s) without an ethoscope recording (machine_name or date missing)", d$no_recording)
         )
+        flyhostel <- flyhostel_groups(s)
+        same <- colliding_rows(s)
+        same[unlist(flyhostel)] <- FALSE
         tagList(
           tags$p(
             class = "fsl-library-count",
@@ -480,6 +487,21 @@ libraryServer <- function(id, user, busy = reactive(FALSE)) {
                                      nrow(unique(s[, .(machine_name, date)])), length(unique(s$date)))
           ),
           if (length(left_out) > 0) helpText("Left out: ", paste(left_out, collapse = "; "), "."),
+          # flies described by several rows (e.g. flies swapped on an ethoscope, registered in two sheets)
+          if (any(same)) helpText(
+            class = "fsl-duplicates-note",
+            sprintf(paste("%d of the rows selected describe the same fly as another row (same ethoscope, date and ROI).",
+                          "Link & load keeps the row whose recording started latest, or none of them if that cannot be",
+                          "decided (e.g. no time column and one recording): add a time column (HH:MM:SS) to tell them apart."),
+                    sum(same))
+          ),
+          # the same fly in several flyhostel experiments: loaded once (3.17.4)
+          if (length(flyhostel) > 0) helpText(
+            class = "fsl-flyhostel-note",
+            sprintf(paste("%d of the rows selected are %d ethoscope fl%s in several flyhostel experiments (different flyhostel_date):",
+                          "Link & load loads each once, with the flyhostel columns joined."),
+                    length(unlist(flyhostel)), length(flyhostel), if (length(flyhostel) == 1) "y" else "ies")
+          ),
           if (length(d$unreadable) > 0) helpText(class = "fsl-error-text",
                                                  "Could not read: ", paste(sprintf("%s (%s)", names(d$unreadable), d$unreadable), collapse = "; "))
         )

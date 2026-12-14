@@ -51,7 +51,7 @@ help_metadata <- function() {
       list("date", "Day the ethoscope started recording, as YYYY-MM-DD (e.g. 2021-06-18). Not the day the SD or the experiment of interest started."),
       list("region_id", "Number of the tube (ROI), 1 to 20. Without this column, all 20 tubes are loaded with the same metadata."),
       list("reference_hour", "Hour of the day when the lights turn on (ZT0), e.g. 9 or 9.5. All times in the app are relative to it."),
-      list("time (optional)", "Time the recording started, as HH:MM:SS. Only needed if the ethoscope was started more than once that day; otherwise the last recording of the day is used."),
+      list("time (optional)", "Time the recording started, as HH:MM:SS. Needed if the ethoscope was started more than once that day (otherwise the last recording of the day is used), and to say which flies were in which recording when the same ROI is described by more than one row."),
       list("Any other column", "Genotype, sex, treatment... They can be used to colour, group and filter the plots. Cells must not be empty: write NONE instead.")
     )),
     tags$h4("Ethoscope data on another computer"),
@@ -91,6 +91,23 @@ help_metadata <- function() {
       "Problems of the whole file (e.g. a missing column) must be fixed before linking. Problems of some rows only ",
       "(e.g. a date with no recording) only exclude those rows: the table of flies shows them with the reason, and ",
       "the other flies can still be loaded. So do flies whose tube has no tracking data."
+    ),
+    tags$h4("The same fly in more than one row"),
+    tags$p(
+      "Two or more rows with the same ethoscope, date and region_id (in one sheet or in several sheets of the library) describe the same tube. ",
+      "Each row is linked to its recording: the one started at its time, or without a time the last recording of the day. ",
+      "If every row is linked to a different recording, the row whose recording started latest is used and the others are left out. ",
+      "If that cannot be decided, none of them is used: when they are all linked to the same recording (e.g. no time column, ",
+      "so all of them go to the last recording of the day), when some are linked and others are not (no recording that day or at their time, ",
+      "or another problem of the row), or when none is. ",
+      "A warning lists every row left out, the reason and the recordings of that day; add a time column (HH:MM:SS, the start of the recording) ",
+      "to say which flies were loaded when, e.g. when flies were swapped and the ethoscope started again the same day."
+    ),
+    tags$p(
+      "The same fly in several flyhostel experiments (one row per experiment) is not a problem: when every row has a flyhostel_date ",
+      "(YYYY-MM-DD), all different, and the other columns filled in all of them are the same (the flyhostel columns, such as flyhostel_time, ",
+      "basedir, identity and number_of_animals, and comments may differ), the fly is loaded once. Its flyhostel columns get the values of all ",
+      "its rows in flyhostel_date order, separated by \"; \" (e.g. flyhostel_date 2026-05-04; 2026-05-06), and an info message lists these flies."
     ),
     tags$h4("Lining up the sleep deprivation (SD) night"),
     tags$p(

@@ -10,13 +10,14 @@ test_that("sheets with different columns are combined into one table of flies wi
   s <- library_sheets(library_dir())
   l <- read_library(s[default == TRUE, path])
   f <- l$flies
-  expect_equal(nrow(f), 4)
+  # the fly of DD copied in mutants: both rows are kept (3.17.4: the Load tab decides which one is linked)
+  expect_equal(nrow(f), 5)
   expect_equal(l$no_recording, 1)
-  expect_equal(l$duplicated, 1)
+  expect_equal(l$duplicated, 2)
   expect_true(all(c("sheet", "sex", "experimenter") %in% names(f)))
   expect_equal(sort(unique(f$sheet)), c("DD", "mutants"))
   # a column missing from a sheet is empty for its flies
-  expect_true(is.na(f[sheet == "mutants", sex]))
+  expect_true(all(is.na(f[sheet == "mutants", sex])))
 
   # two versions of a tab are told apart by their file name
   both <- read_library(s[tab == "DD", path])
@@ -26,11 +27,11 @@ test_that("sheets with different columns are combined into one table of flies wi
 test_that("selections filter by values (empty cells included) and dates", {
   s <- library_sheets(library_dir())
   f <- read_library(s[default == TRUE, path])$flies
-  expect_equal(nrow(filter_library(f)), 4)
-  expect_equal(filter_library(f, list(genotype = "iso31"))$machine_name, c("ETHOSCOPE_001", "ETHOSCOPE_002"))
+  expect_equal(nrow(filter_library(f)), 5)
+  expect_equal(filter_library(f, list(genotype = "iso31"))$machine_name, c("ETHOSCOPE_001", "ETHOSCOPE_002", "ETHOSCOPE_001"))
   expect_equal(nrow(filter_library(f, list(genotype = "iso31", sex = "FEM"))), 1)
-  expect_equal(nrow(filter_library(f, list(sex = EMPTY_VALUE))), 2)
-  expect_equal(nrow(filter_library(f, list(genotype = character(0)))), 4)
+  expect_equal(nrow(filter_library(f, list(sex = EMPTY_VALUE))), 3)
+  expect_equal(nrow(filter_library(f, list(genotype = character(0)))), 5)
   expect_equal(nrow(filter_library(f, list(not_a_column = "x"))), 0)
   expect_equal(filter_library(f, dates = c("2024-01-15", "2024-02-28"))$genotype, "orco")
   expect_equal(nrow(filter_library(f, dates = c("2024-02-01", NA))), 2)
@@ -43,7 +44,7 @@ test_that("selections filter by values (empty cells included) and dates", {
 
 test_that("the flies selected make a metadata that the Load tab can read", {
   s <- library_sheets(library_dir())
-  f <- filter_library(read_library(s[default == TRUE, path])$flies, list(genotype = "iso31"))
+  f <- filter_library(read_library(s[default == TRUE, path])$flies, list(genotype = "iso31", sheet = "DD"))
   m <- read_metadata(write_selection(f))
   expect_equal(nrow(m), 2)
   expect_equal(metadata_monitor(m), "ethoscope")
