@@ -45,7 +45,8 @@ Imports:
     ggetho (>= 0.3.5),
     scopr (>= 0.3.3),
     sleepr (>= 0.3.3),
-    zeitgebr (>= 0.3.5)
+    zeitgebr (>= 0.3.5),
+    WaveletComp
 Suggests: 
     knitr,
     reactlog,

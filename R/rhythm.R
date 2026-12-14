@@ -7,9 +7,41 @@ ALGORITHMS <- list(
     `Lomb-Scargle` = zeitgebr::ls_periodogram
   ),
   Spectrogram = list(
-    `Continuous wavelet transform` = zeitgebr::cwt_spectrogram
+    `Continuous wavelet transform` = function(...) cwt_spectrogram_per_window(...)
   )
 )
+
+#' zeitgebr::cwt_spectrogram with its summary per window applied (3.17.4)
+#'
+#' The power of the wavelet transform is computed at every sample (every 15 min with spectrogram_standard), and the times are
+#' floored to windows of summary_time_window (30 min). zeitgebr means to summarise each window, period by period (mean of the power,
+#' sum of the ridge), but the line that does it is not assigned (`out[, .(power = mean(power), ridge = sum(ridge)), by = "t,period"]`
+#' without `out <-`), so its result had the samples of each window: 2 rows per fly, t and period. Here the summary is kept: one row
+#' per t and period, then the ridge as in zeitgebr (at each t, the period with the most ridge points, not the shortest).
+#' @noRd
+cwt_spectrogram_per_window <- function(x, period_range = c(behavr::hours(1), behavr::hours(32)), sampling_rate = 1 / behavr::mins(1),
+                                       resolution = 1 / 64, summary_time_window = behavr::mins(30)) {
+  period <- power <- ridge <- period_at_ridge <- NULL
+  upper_period <- ceiling(log2(period_range[2] * sampling_rate))
+  lower_period <- floor(log2(period_range[1] * sampling_rate))
+  dd <- data.table::data.table(x = x)
+  wt <- WaveletComp::analyze.wavelet(dd, "x", loess.span = 0, dj = resolution, dt = 1,
+                                     lowerPeriod = 2^lower_period, upperPeriod = 2^upper_period,
+                                     make.pval = FALSE, verbose = FALSE, n.sim = 1)
+  m <- cbind(expand.grid(wt$axis.2, wt$axis.1 / sampling_rate), as.vector(wt$Power), as.integer(as.vector(wt$Ridge)))
+  out <- data.table::as.data.table(m)
+  data.table::setnames(out, c("period", "t", "power", "ridge"))
+  out[, t := floor(t / summary_time_window) * summary_time_window]
+  out[, period := 2^period / sampling_rate]
+  out <- out[, list(power = mean(power), ridge = sum(ridge)), by = c("t", "period")]
+  ridge_period_dt <- out[, list(period_at_ridge = if (max(ridge) > 0) period[which.max(ridge)] else NA_real_), by = "t"]
+  out <- ridge_period_dt[out, on = "t"]
+  out[, ridge := ridge > 0 & !is.na(period_at_ridge) & period_at_ridge == period]
+  out[, period_at_ridge := NULL]
+  out[, ridge := ifelse(period == min(period), FALSE, ridge)]
+  data.table::setcolorder(out, c("t", "period", "power", "ridge"))
+  out[]
+}
 
 #' Default plot of each analysis in esquisse
 #' @noRd

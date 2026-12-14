@@ -191,7 +191,10 @@ resolve_duplicates <- function(metadata, recordings = NULL, labels = NULL, unlin
   dropped <- data.table::rbindlist(c(list(dropped), out))
   keep <- rep(TRUE, n)
   keep[dropped$row] <- FALSE
-  data.table::setorderv(dropped, c("machine_name", "date", "region_id", "row"))
+  # ROIs in numeric order (1, 2, ..., 10), not as text
+  dropped[, fsl_roi := suppressWarnings(as.integer(region_id))]
+  data.table::setorderv(dropped, c("machine_name", "date", "fsl_roi", "row"))
+  dropped[, fsl_roi := NULL]
   list(keep = keep, dropped = dropped[])
 }
 
@@ -320,7 +323,9 @@ merge_flyhostel <- function(metadata, labels = NULL) {
     machine_name = toupper(key("machine_name", rows[1])), date = key("date", rows[1]), region_id = key("region_id", rows[1]),
     rows = paste(labels[rows], collapse = "; "), flyhostel_date = key("flyhostel_date", rows[1])
   )))
-  data.table::setorderv(merged, c("machine_name", "date", "region_id"))
+  merged[, fsl_roi := suppressWarnings(as.integer(region_id))]
+  data.table::setorderv(merged, c("machine_name", "date", "fsl_roi"))
+  merged[, fsl_roi := NULL]
   list(metadata = metadata[keep], keep = keep, merged = merged[])
 }
 

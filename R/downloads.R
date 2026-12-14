@@ -221,7 +221,7 @@ DOWNLOAD_DETAILS <- list(
       "The power of every period (period_h, in hours) over time, for every fly, from the Period analysis tab:",
       "press Run there first. A large table: one row per fly, time and period."
     ),
-    row = "One row per fly, bin of the sleep data and period",
+    row = "One row per fly, 30-min window and period",
     from = "Period analysis tab"
   )
 )
