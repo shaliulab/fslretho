@@ -225,10 +225,14 @@ take_process <- function() {
 in_process <- function(fun_name, args, on_done, fail, done) {
   # the result is written uncompressed: callr would compress it, which takes seconds for a large dataset
   result_file <- tempfile(fileext = ".rds")
-  run <- function(fun_name, args, result_file) {
-    saveRDS(do.call(get(fun_name, envir = asNamespace("fslretho")), args), result_file, compress = FALSE)
+  # the task uses the configuration of the app (read once by the app; changed in the tests), not its own reading of it
+  run <- function(fun_name, args, result_file, conf) {
+    ns <- asNamespace("fslretho")
+    if (!is.null(conf)) assign("content", conf, envir = environment(get("fslretho_conf", envir = ns)))
+    saveRDS(do.call(get(fun_name, envir = ns), args), result_file, compress = FALSE)
     NULL
   }
+  conf <- tryCatch(fslretho_conf(), error = function(e) NULL)
   proc <- take_process()
   started <- FALSE
   over <- FALSE
@@ -256,7 +260,7 @@ in_process <- function(fun_name, args, on_done, fail, done) {
         proc$read()
         if (proc$get_state() != "idle") return()
       }
-      proc$call(run, list(fun_name = fun_name, args = args, result_file = result_file))
+      proc$call(run, list(fun_name = fun_name, args = args, result_file = result_file, conf = conf))
       started <<- TRUE
       return()
     }
@@ -304,13 +308,16 @@ files_written <- function(pid) {
 #' Stop a process and the processes it started, and remove the files they were writing
 #'
 #' The processes are suspended first, so that the files open at that moment are those cut short by the stop: a .db
-#' being downloaded (.part), or a file of the cache of scopr being written (it would be read later as if complete).
+#' being downloaded (.part), a file of the cache of scopr being written (it would be read later as if complete), or a
+#' snapshot being extracted (ethoscope-imager keeps the images found, so a cut image would be shown from then on).
 #' Files closed before are complete and are kept, and so is any other file (e.g. the log of the app).
 #' @param proc a callr/processx process
 #' @param cache folder of the cache of scopr
+#' @param snapshots folder of the snapshots extracted (see snapshot_workspace)
 #' @return the files removed
 #' @noRd
-stop_process <- function(proc, cache = fslretho_conf()$scopr$folders$cache$path) {
+stop_process <- function(proc, cache = fslretho_conf()$scopr$folders$cache$path,
+                         snapshots = fslretho_conf()$folders$snapshots$path) {
   if (!proc$is_alive()) return(character(0))
   tree <- tryCatch({
     h <- proc$as_ps_handle()
@@ -323,8 +330,10 @@ stop_process <- function(proc, cache = fslretho_conf()$scopr$folders$cache$path)
   for (p in rev(tree)) try(ps::ps_kill(p), silent = TRUE)
   try(proc$kill(), silent = TRUE)
   cut_short <- endsWith(open, ".part")
-  if (length(cache) == 1 && nzchar(cache) && dir.exists(cache)) {
-    cut_short <- cut_short | startsWith(open, paste0(normalizePath(cache), "/"))
+  for (folder in list(cache, snapshots)) {
+    if (length(folder) == 1 && nzchar(folder) && dir.exists(folder)) {
+      cut_short <- cut_short | startsWith(open, paste0(normalizePath(folder), "/"))
+    }
   }
   open <- open[cut_short & file.exists(open)]
   open[file.remove(open)]

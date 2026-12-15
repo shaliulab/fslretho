@@ -393,7 +393,8 @@ snapshotViewerServer <- function(id, input_rv, request = reactiveVal(NULL)) {
           shot <- closest_snapshot(r$dbfile, r$t, r$reference_hour, r$shift %||% 0)
           updateSelectizeInput(session, "blocks", selected = as.character(blocks()[id == shot$id, block]))
           showNotification(sprintf("Snapshot of %s GMT, the closest to ZT %.2f h", format(shot$datetime, "%Y-%m-%d %H:%M"), r$t / 3600), type = "message")
-          in_background("ethoscope_imager", list(dbfile = r$dbfile, ids = shot$id), context = "extracting the snapshot", on_done = extracted)
+          in_background("ethoscope_imager", list(dbfile = r$dbfile, ids = shot$id), context = "extracting the snapshot", on_done = extracted,
+                        cancellable = TRUE)
         })
       }
       observeEvent(request(), {
@@ -475,7 +476,7 @@ snapshotViewerServer <- function(id, input_rv, request = reactiveVal(NULL)) {
         in_background(
           "ethoscope_imager", list(dbfile = input$dbfile, ids = ids),
           context = sprintf("extracting %d snapshot(s)", length(ids)),
-          on_done = extracted
+          on_done = extracted, cancellable = TRUE
         )
       })
 
@@ -493,7 +494,7 @@ snapshotViewerServer <- function(id, input_rv, request = reactiveVal(NULL)) {
         if (!isTRUE(input$show_flies) || length(files) < 2 || !can_preload_flies(blocks())) return()
         in_background("preload_snapshot_flies", list(dbfile = input$dbfile, files = files),
                       context = sprintf("finding the flies of %d snapshots", length(files)),
-                      on_done = function(n) preloaded(preloaded() + 1))
+                      on_done = function(n) preloaded(preloaded() + 1), cancellable = TRUE)
       }, ignoreInit = TRUE)
 
       # what the circles and the panel need of the loaded flies of the recording: once for the data and the recording,

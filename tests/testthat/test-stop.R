@@ -199,15 +199,25 @@ test_that("stop during a remote download: the .db cut short is removed, and is d
   }))
 })
 
-test_that("a stop removes the files cut short (cache of scopr, downloads) and nothing else", {
+test_that("a stop removes the files cut short (cache of scopr, downloads, snapshots) and nothing else", {
   cache <- tempfile("cache")
   dir.create(cache)
+  # an image being extracted (ethoscope-imager, run by system2), and one extracted before
+  snapshots <- tempfile("snapshots")
+  dir.create(file.path(snapshots, "IMG_SNAPSHOTS"), recursive = TRUE)
+  shot <- file.path(snapshots, "IMG_SNAPSHOTS", "00001_1000.jpg")
+  writeBin(raw(10), shot)
   other <- tempfile("other")
   dir.create(other)
   complete <- file.path(cache, "complete")
   ready <- tempfile()
-  proc <- callr::r_bg(function(cache, other, complete, ready) {
+  proc <- callr::r_bg(function(cache, other, complete, ready, snapshots) {
     saveRDS(1:10, complete)
+    # as ethoscope_imager: the output read (a shell, then python), here in a child process to go on meanwhile
+    partial_shot <- file.path(snapshots, "IMG_SNAPSHOTS", "00002_2000_raw.jpg")
+    parallel::mcparallel(system2("python3", c("-c", shQuote(sprintf(
+      "import time; f = open('%s', 'wb'); f.write(b'x'); f.flush(); time.sleep(600)", partial_shot))), stdout = TRUE))
+    while (!file.exists(partial_shot)) Sys.sleep(0.1)
     # in a child process, as the parallel loading of scopr
     parallel::mcparallel({
       con <- file(file.path(cache, "partial"), "wb")
@@ -220,11 +230,12 @@ test_that("a stop removes the files cut short (cache of scopr, downloads) and no
     Sys.sleep(2)
     file.create(ready)
     Sys.sleep(600)
-  }, list(cache = cache, other = other, complete = complete, ready = ready))
+  }, list(cache = cache, other = other, complete = complete, ready = ready, snapshots = snapshots))
   while (!file.exists(ready)) Sys.sleep(0.2)
-  removed <- stop_process(proc, cache = cache)
-  expect_setequal(basename(removed), c("partial", "x.db.part"))
+  removed <- stop_process(proc, cache = cache, snapshots = snapshots)
+  expect_setequal(basename(removed), c("partial", "x.db.part", "00002_2000_raw.jpg"))
   expect_true(file.exists(complete))
+  expect_true(file.exists(shot))
   expect_true(file.exists(file.path(other, "app.log")))
   expect_false(proc$is_alive())
   Sys.sleep(0.5)
@@ -470,4 +481,56 @@ test_that("Period analysis: a run in its own process gives the result of compute
       })
     }
   })
+})
+
+# 3.17.5: the other long tasks (Raw tab, snapshot viewer) have their own R process too, killed when the session ends
+
+test_that("the Raw tab and the snapshot viewer run their tasks in their own process (cancellable)", {
+  code <- function(f) paste(deparse(body(f)), collapse = "\n")
+  for (f in list(rawPlotsServer, snapshotViewerServer)) {
+    n_calls <- lengths(regmatches(code(f), gregexpr("in_background(", code(f), fixed = TRUE)))
+    n_cancellable <- lengths(regmatches(code(f), gregexpr("cancellable = TRUE", code(f), fixed = TRUE)))
+    expect_gt(n_calls, 0)
+    expect_equal(n_cancellable, n_calls)
+  }
+})
+
+test_that("a snapshot being extracted when the session ends: the process is killed and the image cut short removed", {
+  skip_if(Sys.which("python3") == "", "python3 is needed for the fake ethoscope-imager")
+  shots <- tempfile("snapshots")
+  dir.create(shots)
+  results <- tempfile("results")
+  dbfile <- file.path(results, "001aaa", "E_001", "2024-01-01_10-00-00", "2024-01-01_10-00-00_001aaa.db")
+  dir.create(dirname(dbfile), recursive = TRUE)
+  file.create(dbfile)
+  # writes part of an image, as ethoscope-imager, then never ends
+  imager <- tempfile(fileext = ".py")
+  writeLines(c(
+    "import os, sys, time",
+    "folder = os.path.join(os.path.dirname(sys.argv[sys.argv.index('--path') + 1]), 'IMG_SNAPSHOTS')",
+    "os.makedirs(folder, exist_ok=True)",
+    "f = open(os.path.join(folder, '00001_1000_raw.jpg'), 'wb')",
+    "f.write(b'part of an image')",
+    "f.flush()",
+    "time.sleep(600)"
+  ), imager)
+  conf <- list(dependencies = list(ethoscope_imager = imager), binaries = list(python = Sys.which("python3")[[1]]),
+               folders = list(snapshots = list(path = shots)))
+  with_processes(with_conf(conf, {
+    done <- FALSE
+    module <- function(id) moduleServer(id, function(input, output, session) {
+      in_background("ethoscope_imager", list(dbfile = dbfile, ids = 1), context = "extracting the snapshot",
+                    on_done = function(files) done <<- TRUE, cancellable = TRUE)
+    })
+    testServer(module, {
+      partial <- file.path(shots, "E_001", "2024-01-01_10-00-00", "IMG_SNAPSHOTS", "00001_1000_raw.jpg")
+      wait_for(session, function() file.exists(partial))
+      expect_gt(r_children(), 0)
+      session$close()
+      Sys.sleep(1)
+      expect_equal(r_children(), 0)
+      expect_false(file.exists(partial))
+      expect_false(done)
+    })
+  }))
 })

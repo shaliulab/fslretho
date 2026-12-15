@@ -182,7 +182,7 @@ rawPlotsServer <- function(id, sleep_data, interactions_data, snapshot_request =
         fly_meta(meta)
         in_background(
           "load_raw_fly", list(meta = meta, time_range = input$time_range, downsample = max(1, input$downsample)),
-          context = "loading the raw data",
+          context = "loading the raw data", cancellable = TRUE,
           on_done = function(d) {
             if (sd_only) {
               d <- d[sd_on == TRUE]
