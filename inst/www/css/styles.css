@@ -478,6 +478,12 @@
   margin: 0 6px 6px 0;
 }
 
+/* Run and Stop of the Period analysis, one under the other */
+.fsl-rhythm-buttons .btn {
+  display: block;
+  margin: 0 0 6px 0;
+}
+
 /* Account menu and the name of the user signed in */
 .fsl-account-links {
   margin-top: 8px;

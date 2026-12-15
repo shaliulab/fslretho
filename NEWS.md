@@ -1,3 +1,9 @@
+fslretho 3.17.5
+---------------------------------------------------------------------
+
+* Period analysis: a Stop button under Run, for the Periodogram and the Spectrogram, as in the Load tab. It ends the run at once; the result of the previous run, if any, stays on screen and a message says the run was stopped. A run is also stopped when its page is closed or reloaded, or the connection is lost. Each run now has its own R process, killed by Stop or at the end of the session, like linking and loading. Until now a run used one of the background workers shared by all users. It could not be stopped, and it went on after its page was closed: two runs left behind kept two workers busy for about an hour, so everyone's tasks waited. The results are unchanged.
+* Help, Period analysis: the Spectrogram download gives the number of flies (the number of rows was removed in 3.17.4).
+
 fslretho 3.17.4
 ---------------------------------------------------------------------
 

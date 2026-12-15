@@ -81,7 +81,13 @@ rhythmAnalysisUI <- function(id, type) {
       column(3, selectInput(ns("algorithm"), label = paste(type, "algorithm"), choices = names(ALGORITHMS[[type]]))),
       column(3, sliderInput(ns("period_range"), label = "Period range (hours)", min = 1, max = 48, value = c(16, 32), step = 1)),
       column(2, if (type == "Periodogram") sliderInput(ns("alpha"), label = "Significance level (alpha)", min = 0.001, max = 0.05, step = 0.001, value = 0.01)),
-      column(1, actionButton(ns("button"), label = "Run", class = "btn-primary"))
+      column(1, div(
+        class = "fsl-rhythm-buttons",
+        actionButton(ns("button"), label = "Run", class = "btn-primary"),
+        # enabled while the run is going on (see the server)
+        actionButton(ns("stop"), label = "Stop", icon = icon("stop"), class = "btn-danger", disabled = "disabled",
+                     title = paste("Stop the", tolower(type), "that is being computed"))
+      ))
     ),
     esquisseModuleUI(ns("esquisse"))
   )
@@ -102,17 +108,47 @@ rhythmAnalysisServer <- function(id, input_rv, type) {
         selectInput(session$ns("y"), label = "Signal", choices = numeric, selected = if ("asleep" %in% numeric) "asleep")
       })
 
+      # the run going on: a function that stops it (see in_process), NULL if none. The run has its own R process, which
+      # is killed by Stop or when the session ends (in_process): it never keeps a worker shared by all users
+      running <- reactiveVal(NULL)
+      observeEvent(!is.null(running()), {
+        session$sendCustomMessage("fsl-disable", list(id = session$ns("stop"), disabled = is.null(running())))
+      })
+
       observeEvent(input$button, {
         data <- req(input_rv$data)
         req(input$y)
+        if (!is.null(running())) {
+          showNotification(sprintf("The %s is still being computed: stop it first, or wait.", tolower(type)), type = "warning")
+          return()
+        }
         name <- input_rv$name
-        in_background(
+        # a run stopped never calls on_done or on_failed (in_process): only one run at a time
+        stopper <- in_background(
           "compute_rhythm",
           list(type = type, data = data, var = input$y, algorithm = input$algorithm,
                period_range = input$period_range, alpha = input$alpha),
-          context = paste("computing the", tolower(type)),
-          on_done = function(d) set_dataset(result, d, name)
+          context = paste("computing the", tolower(type)), cancellable = TRUE,
+          on_done = function(d) {
+            running(NULL)
+            set_dataset(result, d, name)
+          },
+          on_failed = function() running(NULL)
         )
+        # NULL without async (the run is already over)
+        if (is.function(stopper)) running(stopper)
+      })
+
+      observeEvent(input$stop, {
+        stopper <- running()
+        running(NULL)
+        if (is.null(stopper) || !stopper()) {
+          showNotification(sprintf("Nothing to stop: no %s is being computed.", tolower(type)), type = "message")
+          return()
+        }
+        # the result of the previous run, if any, stays: nothing of the run stopped is shown
+        showNotification(sprintf("%s stopped. The result shown, if any, is that of the previous run.", type),
+                         type = "warning", duration = 10, id = session$ns("stopped"))
       })
 
       do.call(esquisseModuleServer, c(list(id = "esquisse", input_rv = result, data_name = tolower(type)), RHYTHM_PLOTS[[type]]))

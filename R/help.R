@@ -391,8 +391,14 @@ help_period <- function() {
       "A continuous wavelet transform: the power of each period (y axis) over time (x axis). ",
       "It shows whether the rhythm changes during the experiment, e.g. after a treatment. ",
       "Right-click it and choose ", tags$i("Download data (CSV)"), " for what the tiles show: for each time and period, ",
-      "the mean of the power (the value of the tile), its sd and sem, the number of rows and of flies. The same on the Periodogram gives its rows: the ",
+      "the mean of the power over the flies (the value of the tile), its sd and sem, and the number of flies. The same on the Periodogram gives its rows: the ",
       "signif_power of each fly at each period."
+    ),
+    tags$h4("Run and Stop"),
+    tags$p(
+      "Run computes the periodogram or spectrogram of the flies shown in Sleep analysis; with many flies or days it can take ",
+      "minutes. Stop ends it at once: the result of the previous run, if any, stays on screen. A run is also stopped when ",
+      "you close or reload the page."
     )
   )
 }

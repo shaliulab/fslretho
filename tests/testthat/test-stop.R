@@ -363,3 +363,111 @@ test_that("both Stop buttons are enabled together, whatever started the task, an
     })
   }))
 })
+
+# Period analysis (3.17.5): a run has its own R process, stopped by Stop or when the session ends
+
+# flies with a 24 h rhythm in asleep, every 10 s
+rhythm_data <- function(n_flies, days) {
+  met <- data.table::data.table(id = sprintf("fly_%02d", seq_len(n_flies)), key = "id")
+  t <- seq(0, behavr::days(days) - 10, by = 10)
+  d <- data.table::data.table(id = rep(met$id, each = length(t)), t = rep(t, n_flies), key = "id")
+  set.seed(1)
+  d[, asleep := (sin(2 * pi * t / behavr::hours(24)) + stats::rnorm(.N)) > 0]
+  behavr::behavr(d, met)
+}
+
+rhythm_input <- function(data) {
+  rv <- dataset_rv()
+  set_dataset(rv, data, "flies")
+  rv
+}
+
+periodogram_inputs <- function(session, run = 1) {
+  session$setInputs(y = "asleep", algorithm = names(ALGORITHMS$Periodogram)[1], period_range = c(16, 32), alpha = 0.01)
+  session$setInputs(button = run)
+}
+
+test_that("Period analysis: Stop under Run, disabled until a run starts; with nothing running it says so", {
+  for (type in c("Periodogram", "Spectrogram")) {
+    html <- as.character(rhythmAnalysisUI("p", type))
+    expect_match(html, '<button[^>]*id="p-button"', perl = TRUE)
+    expect_match(html, '<button[^>]*disabled="disabled"[^>]*id="p-stop"', perl = TRUE)
+  }
+  testServer(rhythmAnalysisServer, args = list(input_rv = rhythm_input(rhythm_data(1, 1)), type = "Periodogram"), {
+    expect_silent(session$setInputs(stop = 1))
+    expect_null(running())
+  })
+})
+
+test_that("Period analysis: Stop ends the run and its process at once; the previous result stays; Run again works", {
+  with_processes({
+    testServer(rhythmAnalysisServer, args = list(input_rv = rhythm_input(rhythm_data(2, 2)), type = "Periodogram"), {
+      sent <- record_disable(session)
+      # a first result, computed to the end
+      periodogram_inputs(session, 1)
+      wait_for(session, function() !is.null(result$data))
+      before <- result$data
+      expect_null(running())
+
+      # a long run (30 flies, 4 days: about 15 s), stopped
+      input_rv$data <- rhythm_data(30, 4)
+      session$setInputs(button = 2)
+      expect_true(is.function(running()))
+      session$flushReact()
+      expect_false(last_state(sent, "proxy1-stop"))
+      wait_for(session, function() r_children() > 0)
+      # a second Run while it runs is ignored
+      session$setInputs(button = 3)
+      t0 <- Sys.time()
+      session$setInputs(stop = 1)
+      expect_null(running())
+      session$flushReact()
+      expect_true(last_state(sent, "proxy1-stop"))
+      Sys.sleep(1)
+      expect_equal(r_children(), 0)
+      # no result comes later
+      for (i in 1:10) { Sys.sleep(0.3); session$elapse(300) }
+      expect_lt(as.numeric(difftime(Sys.time(), t0, units = "secs")), 10)
+      expect_identical(result$data, before)
+
+      # running again works
+      input_rv$data <- rhythm_data(3, 2)
+      session$setInputs(button = 4)
+      wait_for(session, function() !identical(result$data, before))
+      expect_equal(sort(unique(result$data$id)), sprintf("fly_%02d", 1:3))
+      expect_null(running())
+      expect_equal(r_children(), 0)
+    })
+  })
+})
+
+test_that("Period analysis: the run of a session that ends is stopped", {
+  with_processes({
+    testServer(rhythmAnalysisServer, args = list(input_rv = rhythm_input(rhythm_data(30, 4)), type = "Periodogram"), {
+      periodogram_inputs(session)
+      wait_for(session, function() r_children() > 0)
+      session$close()
+      Sys.sleep(1)
+      expect_equal(r_children(), 0)
+    })
+  })
+})
+
+test_that("Period analysis: a run in its own process gives the result of compute_rhythm", {
+  data <- rhythm_data(2, 2)
+  with_processes({
+    for (type in c("Periodogram", "Spectrogram")) {
+      testServer(rhythmAnalysisServer, args = list(input_rv = rhythm_input(data), type = type), {
+        session$setInputs(y = "asleep", algorithm = names(ALGORITHMS[[type]])[1], period_range = c(16, 32), alpha = 0.01)
+        session$setInputs(button = 1)
+        wait_for(session, function() !is.null(result$data))
+        expected <- compute_rhythm(type, data, "asleep", names(ALGORITHMS[[type]])[1], c(16, 32), 0.01)
+        expect_equal(result$data, expected)
+        expect_equal(behavr::meta(result$data), behavr::meta(expected))
+        expect_equal(result$name, "flies")
+        expect_null(running())
+        expect_equal(r_children(), 0)
+      })
+    }
+  })
+})
