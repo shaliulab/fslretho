@@ -206,14 +206,23 @@ print_on_screen <- function(x) {
     if (inherits(e, "shiny.silent.error")) stop(e)
     # a layer with rows but without its position (e.g. the LD shading without xmin, seen once in 3.15.0 while the
     # .db files were being synced): the plot without that layer
+    # 3.17.5: or, if that is not it, the plot without the shading of the light and dark phases (the layer drawn by
+    # ggetho, the one that failed with flipped coordinates until 3.17.5), saying so
     retry <- tryCatch({
       build <- if (dark_plots_on()) dark_plot_build(x) else ggplot2::ggplot_build(x)
       fixed <- drop_broken_layers(build)
+      if (is.null(fixed)) fixed <- drop_ld_layers(build)
       if (is.null(fixed)) stop(e)
       grid::grid.newpage()
       gtable <- ggplot2::ggplot_gtable(fixed)
       grid::grid.draw(gtable)
-      message(sprintf("[%s] A plot was drawn without %s: %s", error_id(), attr(fixed, "dropped"), conditionMessage(e)))
+      id <- error_id()
+      message(sprintf("[%s] A plot was drawn without %s: %s", id, attr(fixed, "dropped"), conditionMessage(e)))
+      if (identical(attr(fixed, "dropped"), "GeomLD") && !is.null(shiny::getDefaultReactiveDomain())) {
+        shiny::showNotification(sprintf(paste("The plot is drawn without the shading of the light and dark phases: it could",
+                                              "not be drawn with these plot options (%s, error %s)."), conditionMessage(e), id),
+                                type = "warning", duration = 15, id = "fsl_plot_without_ld")
+      }
       structure(list(build = fixed, gtable = gtable), class = "ggplot_build_gtable")
     }, error = function(e2) NULL)
     if (!is.null(retry)) return(retry)
@@ -239,6 +248,17 @@ drop_broken_layers <- function(build) {
   build$data <- build$data[!broken]
   build$plot$layers <- build$plot$layers[!broken]
   attr(build, "dropped") <- dropped
+  build
+}
+
+#' A built plot without its layers of light and dark phases (ggetho's GeomLD): NULL if it has none
+#' @noRd
+drop_ld_layers <- function(build) {
+  ld <- vapply(build$plot$layers, function(l) inherits(l$geom, "GeomLD"), logical(1))
+  if (!any(ld)) return(NULL)
+  build$data <- build$data[!ld]
+  build$plot$layers <- build$plot$layers[!ld]
+  attr(build, "dropped") <- "GeomLD"
   build
 }
 
@@ -290,4 +310,5 @@ use_dark_plots <- function() {
 
 .onLoad <- function(libname, pkgname) {
   use_dark_plots()
+  use_ld_draw_panel()
 }
