@@ -83,11 +83,12 @@ test_that("the script runs to the end and writes what the app downloads (ethosco
   scoring <- list(velocity_correction_coef = 0.0048, min_time_immobile = 300, time_window_length = 10, curate = TRUE)
   sd_scoring <- c(scoring, list(velocity_correction_coef_sd = 0.0048, min_time_immobile_sd = 60, time_window_length_sd = 10,
                                 intervals = list(interval_sd = "SD")))
-  run <- function(scoring, sd_nights = NULL, minutes = 30, fun = "mean") {
+  run <- function(scoring, sd_nights = NULL, minutes = 30, fun = "mean", window = NULL) {
     data <- load_dataset(metadata, "local", "", result_dir, "", c(scoring, list(FUN = unname(ANNOTATIONS[c("sleep annotation", "SD in-progress annotation")]))),
-                         sd_nights = sd_nights)$data
+                         sd_nights = sd_nights, window = window)$data
     script <- reproducibility_script("metadata.csv", list(
-      monitor = "ethoscope", result_dir = result_dir, scoring = scoring, sd_nights = sd_nights_kept(data), summary_time_window = minutes, summary_FUN = fun
+      monitor = "ethoscope", result_dir = result_dir, scoring = scoring, sd_nights = sd_nights_kept(data), summary_time_window = minutes, summary_FUN = fun,
+      window = data_time_window(data)
     ))
     list(run = run_script(script, metadata), data = data)
   }
@@ -113,6 +114,16 @@ test_that("the script runs to the end and writes what the app downloads (ethosco
     expect_equal(nrow(r$run$binned[duplicated(paste(id, t))]), 0)
   }
   r <- run(modifyList(sd_scoring, list(time_window_length_sd = 15)), sd_nights = 1)
+  expect_same_as_app(r$run, r$data)
+
+  # a time window (3.18.0), alone, with the alignment and with the SD parameters
+  r <- run(scoring, window = time_window(14.25, 50))
+  expect_same_as_app(r$run, r$data)
+  expect_equal(range(r$run$binned$t), c(14, 49.5) * 3600)
+  r <- run(scoring, sd_nights = 1, window = time_window(30, NA))
+  expect_same_as_app(r$run, r$data)
+  expect_equal(min(r$run$binned$t), 30 * 3600)
+  r <- run(sd_scoring, window = time_window(61, 62.5))
   expect_same_as_app(r$run, r$data)
 })
 

@@ -115,6 +115,8 @@ server <- function(input, output, session) {
       },
       # as aligned when it was loaded (or saved, if it is a session)
       sd_nights = sd_nights_kept(loaded_data$data),
+      # the time window it was loaded with (NULL: all the data)
+      window = data_time_window(loaded_data$data),
       summary_time_window = input[["sleepBin-summary_time_window"]],
       summary_FUN = input[["sleepBin-summary_FUN"]]
     ))

@@ -275,7 +275,8 @@ libraryUI <- function(id) uiOutput(NS(id, "box"))
 #' @param busy reactive, TRUE while a linking or loading runs (from wherever it was started): the Stop button of the box
 #'   is drawn enabled then. The Load tab enables and disables it afterwards, with its own Stop button
 #' @noRd
-libraryServer <- function(id, user, busy = reactive(FALSE)) {
+#' @param load_window reactive, the time window of the Load tab (see time_window), with which these flies are loaded
+libraryServer <- function(id, user, busy = reactive(FALSE), load_window = reactive(NULL)) {
   moduleServer(
     id,
     function(input, output, session) {
@@ -355,10 +356,21 @@ libraryServer <- function(id, user, busy = reactive(FALSE)) {
                 actionButton(ns("save"), "Save selection", icon = icon("save")),
                 downloadButton(ns("download"), "Download as .csv")
               ),
+              uiOutput(ns("window_note")),
               uiOutput(ns("preview"))
             )
           )
         )
+      })
+
+      # the flies are loaded by the Load tab, with its options: its time window is said here (3.18.0)
+      output$window_note <- renderUI({
+        label <- time_window_label(load_window())
+        helpText(icon("clock"), if (is.null(label)) {
+          "Time window: all the data (set a window in Time window above, before Link & load, to load only some hours)."
+        } else {
+          sprintf("Time window: only %s of each fly is loaded (Time window above).", label)
+        })
       })
 
       output$sheets_ui <- renderUI({

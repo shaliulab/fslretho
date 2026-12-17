@@ -9,11 +9,27 @@ COLUMNS_TO_KEEP <- c(
 #' Load and score the ethoscope data of a linked metadata
 #' @param metadata linked metadata (scopr::link_ethoscope_metadata)
 #' @param params list of scoring parameters (see scoringParamsServer)
+#' @param window time window (see time_window; NULL: all the data): only the rows inside it, and a margin to score its
+#' edges (see time_window_margin), are read from the .db files. The margin is still there in the result (see load_linked)
+#' @param shift_days days the alignment on the SD will subtract from the times of each fly (see sd_alignment), so that the
+#' window is read where it will be once aligned; 0 if not aligned
 #' @return behavr table
 #' @noRd
-load_ethoscope_data <- function(metadata, params, progress_file = NULL) {
+load_ethoscope_data <- function(metadata, params, progress_file = NULL, window = NULL, shift_days = 0) {
   conf <- fslretho_conf()
   ncores <- conf$scopr$ncores
+  # the limits of each fly, in seconds since its recording started, go to scopr (and its SQL query) fly by fly
+  windowed <- !is_full_window(window)
+  if (windowed) {
+    metadata <- add_time_window_limits(metadata, window, time_window_margin(params), shift_days)
+    params$map_arg <- TIME_WINDOW_MAP_ARG
+    # the distances are measured from the frame without movement of the whole recording (see time_window.R)
+    if (isTRUE(params$movement_columns)) {
+      metadata[, fsl_distance_zero := recording_distance_zero(metadata)]
+      params$map_arg <- c(params$map_arg, list(distance_zero = "fsl_distance_zero"))
+      if (!is.null(params$intervals)) params$distance_zero_sd <- NA_real_
+    }
+  }
 
   # scopr calls back once per fly (and per interval, if the SD has its own parameters).
   # Flies may be loaded in parallel (ncores, in forked processes), so the count is kept in a file:
@@ -73,7 +89,12 @@ load_ethoscope_data <- function(metadata, params, progress_file = NULL) {
     if (length(damaged) > 0) {
       stop("none of the .db files could be read: ", paste(sprintf("%s (%s)", basename(names(damaged)), damaged), collapse = "; "))
     }
-    stop("none of the flies in the metadata have usable data")
+    stop("none of the flies in the metadata have usable data", if (windowed) sprintf(" in the time window (%s)", time_window_label(window)))
+  }
+  if (windowed) {
+    meta <- data.table::copy(behavr::meta(dt))
+    meta[, intersect(c(unlist(TIME_WINDOW_MAP_ARG), "fsl_distance_zero"), names(meta)) := NULL]
+    behavr::setmeta(dt, meta)
   }
 
   if (sd_after) {
@@ -273,6 +294,9 @@ NO_DATA_FIXES <- c(
 #' Message shown for flies that were linked but could not be scored
 #' @noRd
 TOO_LITTLE_DATA <- "Too little data to be scored: the fly was tracked for too short a time, or too sparsely."
+#' The same, with a time window (%s: the window, e.g. ZT 0-72 h)
+#' @noRd
+TOO_LITTLE_DATA_WINDOW <- "No data in the time window (%s), or too little to be scored."
 
 #' Capitalise the first letter of a sentence
 #' @noRd
@@ -557,48 +581,69 @@ link_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_
 #' @param linked the linked metadata of the flies to load
 #' @param sd_nights number of normal nights to keep before the first SD night (see align_sd_nights); NULL or NA
 #' does not align the recordings. DAM data is never aligned
-#' @return list with data (behavr table), not_loaded (ids of the flies that had too little data to be scored),
+#' @param window time window (see time_window; NULL or NA: all the data), in hours since ZT0, after the alignment if
+#' any. Only its rows are read from the .db files (see load_ethoscope_data); DAM data is cut once loaded
+#' @return list with data (behavr table, with the attribute fsl_time_window if windowed), window (NULL if none),
+#' not_loaded (ids of the flies that had too little data to be scored, or none in the window),
 #' lost (ids of the flies without data after the alignment), alignment (see align_sd_nights; NULL if not aligned),
 #' warnings (character), damaged (the .db files that could not be read, see damaged_files), left_out (id and reason of
 #' their flies, which are not in not_loaded) and, for DAM data, availability (see dam_availability)
 #' @noRd
-load_linked <- function(linked, monitor, params, sd_nights = NULL, progress_file = NULL) {
+load_linked <- function(linked, monitor, params, sd_nights = NULL, progress_file = NULL, window = NULL) {
   linked <- data.table::copy(linked)
+  if (is_full_window(window)) window <- NULL
   # the metadata row is only needed to show the flies in the Load tab
   if ("fsl_row" %in% names(linked)) linked[, fsl_row := NULL]
+  # the window and the scoring settings are kept with the data (and the sessions)
+  finish <- function(dt) {
+    data.table::setattr(dt, "fsl_scoring", scoring_settings(params))
+    if (!is.null(window)) data.table::setattr(dt, "fsl_time_window", window)
+    dt
+  }
   if (identical(monitor, "dam")) {
     report_progress(progress_file, "Loading DAM data", value = 0.5)
-    dt <- load_dam_data(linked, params)
-    return(list(data = dt, not_loaded = character(0), availability = dam_availability(dt)))
+    dt <- crop_time_window(load_dam_data(linked, params), window)
+    if (nrow(dt) == 0) stop(sprintf("no data in the time window (%s)", time_window_label(window)))
+    return(list(data = finish(dt), window = window, not_loaded = setdiff(as.character(linked$id), as.character(behavr::meta(dt)$id)),
+                availability = dam_availability(dt)))
   }
-  dt <- load_ethoscope_data(linked, params, progress_file)
-  # how it was scored, kept with the data (and the sessions): see scoring_settings
-  data.table::setattr(dt, "fsl_scoring", scoring_settings(params))
+  aligned <- !is_empty_nights(sd_nights)
+  # with a window and the alignment, the shift of each fly is known before reading (from the SD schedules), so that the
+  # window is read where it will be once aligned; the alignment then uses the same shifts
+  alignment <- if (aligned && !is.null(window)) sd_alignment(linked, sd_nights)
+  shift <- if (!is.null(alignment)) alignment$shift_days[match(as.character(linked$id), alignment$id)] else 0
+  dt <- load_ethoscope_data(linked, params, progress_file, window = window, shift_days = shift)
   reasons <- attr(dt, "fsl_damaged")
   data.table::setattr(dt, "fsl_damaged", NULL)
   damaged <- damaged_files(linked, reasons)
   in_damaged <- fly_dbfile(linked) %in% names(reasons)
   left_out <- data.table::data.table(id = as.character(linked$id)[in_damaged], reason = unname(reasons[fly_dbfile(linked)[in_damaged]]))
-  out <- list(data = dt, not_loaded = setdiff(as.character(linked$id), c(as.character(behavr::meta(dt)$id), left_out$id)),
-              damaged = damaged, left_out = left_out)
+  out <- list(damaged = damaged, left_out = left_out, window = window)
   if (nrow(damaged) > 0) message(damaged_log(damaged))
-  if (is_empty_nights(sd_nights)) {
+  if (!aligned) {
     problems <- unique(sd_alignment(behavr::meta(dt), NA)[grepl("cannot be read", problem), .(dbfile, problem)])
     if (nrow(problems) > 0) {
       out$warnings <- paste0("Loaded as if it had no SD: ", paste0(basename(problems$dbfile), ", ", problems$problem, collapse = "; "), ".")
     }
-    return(out)
+  } else {
+    report_progress(progress_file, "Aligning the recordings on the SD", value = 1)
+    dt <- align_sd_nights(dt, sd_nights, alignment)
+    out$alignment <- attr(dt, "sd_alignment")
+    out$lost <- attr(dt, "sd_lost")
+    out$warnings <- alignment_warnings(out$alignment)
+    if (nrow(dt) == 0) stop("no data is left after aligning the recordings on the SD")
+    data.table::setattr(dt, "sd_alignment", NULL)
+    data.table::setattr(dt, "sd_lost", NULL)
   }
-  report_progress(progress_file, "Aligning the recordings on the SD", value = 1)
-  dt <- align_sd_nights(dt, sd_nights)
-  out$alignment <- attr(dt, "sd_alignment")
-  out$lost <- attr(dt, "sd_lost")
-  out$warnings <- alignment_warnings(out$alignment)
-  if (nrow(dt) == 0) stop("no data is left after aligning the recordings on the SD")
-  data.table::setattr(dt, "sd_alignment", NULL)
-  data.table::setattr(dt, "sd_lost", NULL)
-  data.table::setattr(dt, "fsl_scoring", scoring_settings(params))
-  out$data <- dt
+  # the margin read around the window, to score its edges, is dropped
+  if (!is.null(window)) {
+    dt <- crop_time_window(dt, window)
+    if (nrow(dt) == 0) stop(sprintf("no data in the time window (%s)", time_window_label(window)))
+    # a fly with data in the window is not lost by the alignment
+    out$lost <- setdiff(out$lost, as.character(behavr::meta(dt)$id))
+  }
+  out$data <- finish(dt)
+  out$not_loaded <- setdiff(as.character(linked$id), c(as.character(behavr::meta(dt)$id), left_out$id, out$lost))
   out
 }
 
@@ -653,7 +698,8 @@ flies_after_load <- function(flies, result) {
   if (is.null(result)) return(flies)
   loaded <- as.character(behavr::meta(result$data)$id)
   flies[id %in% loaded, status := "loaded"]
-  flies[id %in% result$not_loaded, `:=`(status = "error", message = TOO_LITTLE_DATA)]
+  too_little <- if (is_full_window(result$window)) TOO_LITTLE_DATA else sprintf(TOO_LITTLE_DATA_WINDOW, time_window_label(result$window))
+  flies[id %in% result$not_loaded, `:=`(status = "error", message = too_little)]
   d <- result$left_out
   if (!is.null(d) && nrow(d) > 0) flies[d, on = "id", `:=`(status = "error", message = damaged_message(i.reason))]
   # still selectable: it can be loaded with another number of nights
@@ -669,11 +715,12 @@ flies_after_load <- function(flies, result) {
 #' @return list with problems, flies (see link_dataset), data (the scored behavr table, or NULL if
 #' nothing could be loaded), note and title (why nothing was loaded)
 #' @noRd
-load_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_dir_dam, params, progress_file = NULL, batches = NULL, sd_nights = NULL) {
+load_dataset <- function(metadata_paths, source, remote_dir, result_dir, result_dir_dam, params, progress_file = NULL, batches = NULL, sd_nights = NULL,
+                         window = NULL) {
   l <- link_dataset(metadata_paths, source, remote_dir, result_dir, result_dir_dam, progress_file, batches)
   if (is.null(l$linked)) return(l)
-  r <- load_linked(l$linked, l$monitor, params, sd_nights, progress_file)
-  list(problems = l$problems, flies = flies_after_load(l$flies, r), data = r$data, note = l$note)
+  r <- load_linked(l$linked, l$monitor, params, sd_nights, progress_file, window = window)
+  list(problems = l$problems, flies = flies_after_load(l$flies, r), data = r$data, note = l$note, window = r$window, alignment = r$alignment)
 }
 
 # Load tab ----
@@ -752,6 +799,19 @@ loadDataUI <- function(id) {
                  "two normal nights loses its first day, up to ZT24, and the SD starts in the second night of all of them.",
                  "Recordings without SD (controls) follow the SD recordings of the same date. Empty: nothing is changed.",
                  "Used when the flies are loaded."),
+        div(
+          class = "fsl-time-window",
+          tags$label(class = "control-label", "Time window (ZT hours, optional)"),
+          div(
+            class = "fsl-time-window-inputs",
+            numericInput(ns("window_from"), label = "From ZT (h)", value = NA, min = 0, step = 1),
+            numericInput(ns("window_to"), label = "To ZT (h)", value = NA, min = 0, step = 1)
+          )
+        ),
+        helpText("Loads only the hours from ZT From to ZT To of each fly (e.g. 0 and 72: the first 3 days): the rest is not read",
+                 "from the .db files, so loading needs less memory. ZT is that of the reference_hour of each fly, after the",
+                 "alignment on the SD if any. A row at exactly To is left out. Empty: from the start, or to the end.",
+                 "Used when the flies are loaded; kept in the sessions."),
         div(
           class = "fsl-movement-switch",
           shinyWidgets::materialSwitch(ns("movement_columns"), label = "Compute movement columns", value = FALSE,
@@ -853,7 +913,13 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
       # the file uploaded, the metadata library or a saved session opened (query: the selection of the library, see
       # library.R; kind: file, library or session; label: what the reload button loads)
       metadata_source <- reactiveVal(NULL)
-      library <- libraryServer("library", user, busy)
+      # the time window of the inputs (see time_window); NULL if not valid
+      window <- reactive({
+        if (nzchar(time_window_problem(input$window_from, input$window_to))) return(NULL)
+        w <- time_window(input$window_from, input$window_to)
+        if (is_full_window(w)) NULL else w
+      })
+      library <- libraryServer("library", user, busy, load_window = window)
       observeEvent(input$metadata, {
         metadata_source(list(paths = input$metadata$datapath, name = input$metadata$name[1], query = NULL, kind = "file",
                              label = sprintf("the metadata file %s", input$metadata$name[1])))
@@ -897,6 +963,12 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
         # and the movement settings it was scored with (since 3.16.0), used by reload unless changed
         settings <- data_scoring_settings(data)
         shinyWidgets::updateMaterialSwitch(session, "movement_columns", value = isTRUE(settings$movement_columns))
+        # and the time window it was loaded with (3.18.0; empty: all the data), used by reload unless changed
+        w <- data_time_window(data)
+        for (end in c("from", "to")) {
+          value <- if (is.null(w) || is.na(w[[end]])) "" else w[[end]]
+          updateNumericInput(session, paste0("window_", end), value = value)
+        }
         if (isTRUE(settings$movement_columns) && !is.null(parent_session)) {
           updateNumericInput(parent_session, "scoring-midline_margin", value = settings$midline_margin)
         }
@@ -1129,11 +1201,17 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
           showNotification("The normal nights to keep before the SD must be a whole number (0, 1, 2...), or empty.", type = "error")
           return()
         }
+        window_problem <- time_window_problem(input$window_from, input$window_to)
+        if (nzchar(window_problem)) {
+          showNotification(window_problem, type = "error")
+          return()
+        }
         if (!start()) return()
         rescore(FALSE)
         running$task <- list(what = "Loading", stop = in_background(
           "load_linked",
-          list(linked = l$linked[as.character(id) %in% ids], monitor = l$monitor, params = used_params(), sd_nights = sd_nights),
+          list(linked = l$linked[as.character(id) %in% ids], monitor = l$monitor, params = used_params(), sd_nights = sd_nights,
+               window = window()),
           context = "loading the data", progress = TRUE, cancellable = TRUE,
           on_failed = function() {
             busy(FALSE)
@@ -1149,11 +1227,13 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
               showNotification(recordings_warning(res$damaged), type = "warning", duration = NULL, id = "fsl_damaged_load")
             }
             n <- nrow(behavr::meta(res$data))
+            in_window <- if (is.null(res$window)) "" else sprintf(" (time window %s)", time_window_label(res$window))
             if (length(res$not_loaded) > 0) {
-              showNotification(sprintf("Loaded %d flies; %d had too little data to be scored (see the table)", n, length(res$not_loaded)),
+              showNotification(sprintf("Loaded %d flies%s; %d had too little data to be scored%s (see the table)", n, in_window,
+                                       length(res$not_loaded), if (nzchar(in_window)) " in it" else ""),
                                type = "warning", duration = NULL)
             } else {
-              showNotification(sprintf("Loaded %d flies", n), type = "message")
+              showNotification(sprintf("Loaded %d flies%s", n, in_window), type = "message")
             }
             for (w in res$warnings) showNotification(w, type = "warning", duration = NULL)
             set_dataset(output_rv, res$data, l$name, l$query)
@@ -1223,7 +1303,8 @@ loadDataServer <- function(id, reload, params, parent_session, user = reactive(N
             textOutput(ns("n_selected"), inline = TRUE)
           ),
           tags$div(style = "overflow-x: auto;", flies_table(f, sel, ns("selection"), token())),
-          helpText("Times are in GMT, as recorded by the ethoscopes / DAM system. Rows are the raw observations",
+          helpText("Times are in GMT, as recorded by the ethoscopes / DAM system. From, To, Hours and Rows describe the whole",
+                   "recording, also when a time window is set. Rows are the raw observations",
                    "(ethoscope frames; DAM minutes, known once loaded); the average frames per second is the number of rows divided",
                    "by the time between the first and the last one. Row is the row of the metadata file, as numbered in Excel.")
         )

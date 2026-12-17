@@ -1354,3 +1354,11 @@ html[data-theme="dark"] .fsl-plot-menu-hint {
 @media (max-width: 1100px) { .fsl-shot-info-cols { column-count: 2; } }
 html[data-theme="dark"] .fsl-shot-info { background: var(--fsl-surface); border-color: var(--fsl-border); color: var(--fsl-text); }
 html[data-theme="dark"] .fsl-shot-info-empty { color: var(--fsl-text); opacity: 0.75; }
+
+/* 3.18.0: the time window of the Load tab (From and To side by side) */
+.fsl-time-window-inputs {
+  display: flex;
+  gap: 12px;
+}
+.fsl-time-window-inputs .form-group { flex: 1; max-width: 160px; }
+.fsl-time-window > .control-label { display: block; margin-bottom: 2px; }

@@ -152,14 +152,16 @@ valid_nights <- function(nights) is_empty_nights(nights) || (is.numeric(nights) 
 #' numbers of nights, or if their own schedule cannot be used.
 #' @param data behavr table of ethoscope data, already scored, with the time since ZT0 (t, in seconds)
 #' @param nights number of normal nights to keep before the first SD night
+#' @param alignment the shifts worked out before loading (sd_alignment of the linked metadata), used instead of working
+#' them out again from the flies loaded: with a time window they were used to read the data (see load_linked)
 #' @return the aligned behavr table. Its metadata has the new columns sd_nights_kept and sd_shift_days (number of days
 #' subtracted from the times of the fly). The attribute sd_alignment has one row per recording with what was done.
 #' @export
-align_sd_nights <- function(data, nights) {
+align_sd_nights <- function(data, nights, alignment = NULL) {
   if (is_empty_nights(nights) || !valid_nights(nights)) stop("the number of nights to keep before the SD must be 0, 1, 2...")
   meta <- data.table::copy(behavr::meta(data))
   if ("sd_shift_days" %in% names(meta)) stop("these recordings are already aligned on the SD: load them again")
-  a <- sd_alignment(meta, nights)
+  a <- if (is.null(alignment)) sd_alignment(meta, nights) else alignment[match(as.character(meta$id), id)]
   d <- data.table::copy(data.table::as.data.table(data))
   shift <- a$shift_days[match(as.character(d$id), a$id)] * SECONDS_PER_DAY
 

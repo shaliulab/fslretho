@@ -128,6 +128,34 @@ help_metadata <- function() {
       "and the number of nights is next to the name of the dataset in the top bar, also in saved sessions ",
       "(columns sd_nights_kept and sd_shift_days of the metadata). To change it, load the flies again."
     ),
+    tags$h4("Loading only some hours: the time window"),
+    tags$p(
+      "Write in ", tags$i("Time window (ZT hours)"), " the first and the last hour to load, e.g. From 0 and To 72 for the first 3 days. ",
+      "Only these hours of each fly are read from the .db files: the rest never reaches the memory of the server, so large datasets load ",
+      "with less memory (and somewhat faster: the files are still gone through). Empty boxes: from the start, or to the end of the recording; ",
+      "both empty, all the data, as before. The hours are those of the data in the app: since ZT0 of each fly (its reference_hour), ",
+      "and after the alignment on the SD if ", tags$i("Normal nights to keep before the first SD night"), " is set (then 0 to 72 is ",
+      "the same 3 days around the SD for every fly: the shift of each recording is worked out from its SD schedule before reading). ",
+      "A row at exactly To is left out (0-24 and 24-48 share no row). The window is used when the flies are loaded (Load tab, the metadata ",
+      "library, which loads with the options of the Load tab, and reload); it is shown next to the name of the dataset in the top bar."
+    ),
+    tags$p(
+      "The edges. A run without movement is sleep when it lasts the minimum time immobile (5 min), and then all of it is asleep. To score ",
+      "the first and last minutes as in the whole recording, a few minutes before From and after To are also read (the longest minimum time ",
+      "immobile, plus the window length, the masking duration and 2 min, rounded up to whole minutes: 8 min with the defaults), scored and ",
+      "then dropped. So everything inside the window is the same as in the full load cut to the window, with one exception in the first ",
+      "minutes: midline_crosses may miss one crossing if the fly stayed in the band around the midline during those minutes (the side it came ",
+      "from is not known). The distances (sum_distance, max_distance) are measured, as in the full load, from the step of a frame without ",
+      "movement of the whole recording (one number read from the .db file). The SD scored with its own parameters is cut in the same way ",
+      "(an SD cut by the window may have slightly different distances in it). Scoring windows, bins and ",
+      "days are counted from ZT0 as always: a bin cut by the window (e.g. From 1.5 with 1 h bins) holds only the part inside it."
+    ),
+    tags$p(
+      "The table of flies still describes the whole recording (From, To, Hours, Rows). Flies without data in the window say so and are ",
+      "not loaded. Saved sessions keep the window: opening one puts it back in the Load tab, so reload loads the same hours, and the ",
+      "reproducibility script reads the same window. The cache keeps a windowed load apart from a full one. DAM data (one row per minute) ",
+      "is read whole and cut to the window once loaded."
+    ),
     tags$h4("Choosing the flies to load"),
     tags$p(
       "After linking, every fly is listed with the data available for it, and all the flies that can be loaded are ticked. ",

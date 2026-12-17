@@ -1,6 +1,6 @@
 Package: fslretho
 Title: fslretho: a Shiny GUI to the Rethomics suite
-Version: 3.17.5
+Version: 3.18.0
 Authors@R: 
     person(given = "Antonio",
            family = "Ortega",
@@ -58,6 +58,6 @@ Remotes:
     shaliulab/damr@a144e43a5a3c15559d4ec49db6f8153effc3850e,
     shaliulab/esquisse@0471120cd3be9992a2fbf8d8994a7744a3939987,
     shaliulab/ggetho@ba8bc88175367b9a2e8857e7af33d60bb745fed6,
-    shaliulab/scopr@959eb157c49b863b4f742f18a29ad4e14018c6c7,
+    shaliulab/scopr@a1ea9d12cd19f82f540d75d6991df350c3028865,
     shaliulab/sleepr@c872a61eb5044401209a9e42984f4557643cbb63,
     shaliulab/zeitgebr@0f9f9d92f2f9f531a6240b0d1d59ef8923f92926

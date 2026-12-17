@@ -65,9 +65,13 @@ frame_distances <- function(xy_dist_log10x1000) {
 #' @param midline_margin margin d around the midline, as a fraction of the ROI width (see DEFAULT_MIDLINE_MARGIN)
 #' @param movement_columns FALSE: without max_distance, sum_distance and midline_crosses (not computed), as sleepr's
 #' detector (since 3.16.0 they are only computed when asked for: "Compute movement columns" in the Load tab)
+#' @param distance_zero the value of xy_dist_log10x1000 of a frame without movement (see frame_distances); NA: the
+#' smallest of the frames given. Given when only a time window of the recording is read (3.18.0): the smallest of all the
+#' frames of the fly in its .db file, so that the distances are those of the whole recording
 #' @noRd
 fsl_max_velocity_detector <- function(data, time_window_length, velocity_correction_coef = 3e-3, masking_duration = 6,
-                                      curate = TRUE, midline_margin = DEFAULT_MIDLINE_MARGIN, movement_columns = TRUE) {
+                                      curate = TRUE, midline_margin = DEFAULT_MIDLINE_MARGIN, movement_columns = TRUE,
+                                      distance_zero = NA_real_) {
   dt <- x <- .N <- . <- velocity <- moving <- dist <- beam_cross <- has_interacted <- NULL
   interaction_id <- masked <- interactions <- xy_dist_log10x1000 <- max_velocity <- velocity_corrected <- NULL
   distance <- t_round <- midline_cross <- NULL
@@ -78,8 +82,10 @@ fsl_max_velocity_detector <- function(data, time_window_length, velocity_correct
   message(sprintf("Velocity correction coefficient: %#.4f", velocity_correction_coef))
   d <- sleepr::prepare_data_for_motion_detector(data, c("t", "xy_dist_log10x1000", "x"), time_window_length,
                                                 "has_interacted", curate = curate)
-  # the frame without movement of this fly, from all its frames (also those removed by curate)
-  zero <- min(as.numeric(data$xy_dist_log10x1000), na.rm = TRUE)
+  # the frame without movement of this fly, from all its frames (also those removed by curate), or from all the frames of
+  # its recording when only a time window is read
+  zero <- if (length(distance_zero) == 1 && !is.na(distance_zero)) as.numeric(distance_zero)
+          else min(as.numeric(data$xy_dist_log10x1000), na.rm = TRUE)
   d[, dt := c(NA, diff(t))]
   d[, dist := 10^(xy_dist_log10x1000 / 1000)]
   if (movement_columns) d[, distance := pmax(0, dist - 10^(zero / 1000))]
