@@ -1,3 +1,11 @@
+fslretho 3.18.1
+---------------------------------------------------------------------
+
+* Raw tab: only the hours to plot are read from the .db file of the fly. Until now the whole recording was read and cut to the time range afterwards. Now the time range, inside the time window the data was loaded with (Load tab, 3.18.0), goes into the SQL query of scopr, as for the loads: the same From and To, the same ZT of the fly's reference_hour, and with "Normal nights to keep before the first SD night", the aligned time. No time window: the time range alone is read. On a fly recorded for 477 h (3.43 million rows), plotting ZT 24-48 h now reads 172,751 rows in 4-5 s with 336 MB at most, instead of 3.43 million rows in 18 s with 900 MB; the default range, 0-168 h, reads 1.13 million rows instead of 3.43 million. The points plotted are the same: the raw data read with the window is the whole raw data cut to it, every column and every pixel of the plot.
+* With a time window, the time range slider of the Raw tab goes from its From to its To (7 days from From if To is empty), and a note under the slider gives the window. A range already chosen is kept, cut to the window.
+* The time range of the Raw tab is now [From, To), as the time window: a point at exactly From is shown, one at exactly To is not (before, neither was).
+* The raw data is still read in its own R process, stopped with its page (3.17.5).
+
 fslretho 3.18.0
 ---------------------------------------------------------------------
 

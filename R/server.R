@@ -32,7 +32,7 @@ server <- function(input, output, session) {
 
   ## Plot ----
   premadePlotsServer("premadePlots", sleep_data, interactions_data)
-  raw_data <- rawPlotsServer("rawPlots", sleep_data, interactions_data, snapshot_request, session)
+  raw_data <- rawPlotsServer("rawPlots", sleep_data, interactions_data, snapshot_request, session, loaded_data = loaded_data)
 
   sleep_plot <- esquisseModuleServer(
     "sleepPlot", sleep_data, x_unit = c(t = "hours"), data_name = "sleep-plot",

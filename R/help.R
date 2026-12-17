@@ -137,7 +137,8 @@ help_metadata <- function() {
       "and after the alignment on the SD if ", tags$i("Normal nights to keep before the first SD night"), " is set (then 0 to 72 is ",
       "the same 3 days around the SD for every fly: the shift of each recording is worked out from its SD schedule before reading). ",
       "A row at exactly To is left out (0-24 and 24-48 share no row). The window is used when the flies are loaded (Load tab, the metadata ",
-      "library, which loads with the options of the Load tab, and reload); it is shown next to the name of the dataset in the top bar."
+      "library, which loads with the options of the Load tab, and reload); it is shown next to the name of the dataset in the top bar. ",
+      "The Raw tab reads only the hours of the window too (its time range is kept inside it)."
     ),
     tags$p(
       "The edges. A run without movement is sleep when it lasts the minimum time immobile (5 min), and then all of it is asleep. To score ",
@@ -395,7 +396,11 @@ help_plots <- function() {
     tags$p("Shows the position of one fly in the tube (x along the tube, y across), at full resolution, next to its sleep and the SD interactions. Use it to check whether the scoring makes sense."),
     help_table(list(
       list("Fly", "The fly to show."),
-      list("Time range", "Hours since ZT0 to load. Loading days of raw data takes long: start with a short range."),
+      list("Time range", paste(
+        "Hours since ZT0 to load; only these hours of the fly are read from its .db file. Loading days of raw data takes long: start",
+        "with a short range. If the data was loaded with a time window (Load tab), the slider goes from its From to its To (7 days from",
+        "From if To is empty), and the note under it gives the window: the Raw tab reads only the hours of the range inside the window,",
+        "after the alignment on the SD if any, as the Load tab. A point at exactly the end of the range is left out.")),
       list("Keep 1 point every", "Show 1 of every n positions, to keep the plot fast."),
       list("SD only", "Show only the data recorded while the SD was running. Ticked when you choose a fly whose ethoscope has an SD schedule, unticked otherwise."),
       list("Show the snapshot when hovering the plots", "Shows, next to the mouse, the snapshot taken closest to the time under it, with the ROI of the fly outlined in yellow. Choose to see the whole snapshot or only the ROI of the fly.")

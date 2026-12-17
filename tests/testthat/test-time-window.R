@@ -274,3 +274,100 @@ test_that("the reproducibility script reads only the window (and runs to the end
   expect_lt(regexpr("align_sd_nights", script), regexpr("crop_time_window", script))
   expect_false(grepl("limit_time_window", reproducibility_script("metadata.csv", modifyList(params, list(window = NULL)))))
 })
+
+# Raw tab (3.18.1): only the hours of the time window are read from the .db file
+
+test_that("Raw tab: the time range is kept inside the time window of the loaded data; the slider goes over the window", {
+  expect_equal(raw_time_range(c(0, 168)), c(0, 168))
+  expect_equal(raw_time_range(c(0, 168), time_window(24, 72)), c(24, 72))
+  expect_equal(raw_time_range(c(30, 40), time_window(24, 72)), c(30, 40))
+  expect_equal(raw_time_range(c(0, 168), time_window(24, NA)), c(24, 168))
+  expect_equal(raw_time_range(c(0, 168), time_window(NA, 48)), c(0, 48))
+  expect_null(raw_time_range(c(0, 10), time_window(24, 72)))
+  expect_equal(raw_slider_bounds(NULL), c(0, 168))
+  expect_equal(raw_slider_bounds(time_window(24, 72)), c(24, 72))
+  expect_equal(raw_slider_bounds(time_window(24, NA)), c(24, 192))
+  expect_equal(raw_slider_bounds(time_window(NA, 48)), c(0, 48))
+})
+
+# the raw data of a fly, read with the window, and read whole then cut to it
+raw_pair <- function(f, sd_nights, window, downsample = 1) {
+  full <- load_fixture(f, sd_nights = sd_nights)$data
+  win <- load_fixture(f, sd_nights = sd_nights, window = window)$data
+  fly <- behavr::meta(full)$id[1]
+  list(
+    whole = load_raw_fly(behavr::meta(full)[id == fly], c(0, 168), downsample),
+    windowed = load_raw_fly(behavr::meta(win)[id == fly], c(0, 168), downsample, window = data_time_window(win))
+  )
+}
+
+test_that("Raw tab: the raw data read with the time window is the whole raw data cut to it (also aligned on the SD)", {
+  f <- window_fixture()
+  for (case in list(list(nights = NULL, w = c(14.25, 36.5)), list(nights = NULL, w = c(30, NA)), list(nights = 1, w = c(30, 40)))) {
+    info <- paste(c(case$nights, case$w), collapse = " ")
+    r <- raw_pair(f, case$nights, time_window(case$w[1], case$w[2]))
+    to <- if (is.na(case$w[2])) Inf else case$w[2]
+    expect_gt(nrow(r$windowed), 1000)
+    expect_true(all(r$windowed$t >= case$w[1] * 3600 & r$windowed$t < to * 3600), info = info)
+    expect_equal(r$windowed, r$whole[t >= case$w[1] * 3600 & t < to * 3600], info = info)
+    # the plots too: the same layers drawn
+    p <- function(d) suppressWarnings(ggplot2::layer_data(raw_plot(d, "x", c(case$w[1], min(to, 63)) * 3600))[, c("x", "y")])
+    expect_equal(p(r$windowed), p(r$whole[t >= case$w[1] * 3600 & t < to * 3600]), info = info)
+  }
+  # aligned: the SD (ZT 60-63.17 before, 36-39.17 after the alignment) is annotated in the aligned time
+  r <- raw_pair(f, 1, time_window(30, 40))
+  expect_true(any(r$windowed$sd_on))
+  expect_true(all(r$windowed[sd_on == TRUE, t] > 36 * 3600 & r$windowed[sd_on == TRUE, t] < 39.2 * 3600))
+})
+
+test_that("Raw tab: only the window is read from the .db file (the limits of scopr, in seconds since the start)", {
+  f <- window_fixture()
+  win <- load_fixture(f, sd_nights = 1, window = time_window(30, 40))$data
+  meta <- behavr::meta(win)[1]
+  given <- NULL
+  # a copy: with_mock changes the function in place
+  load <- eval(call("function", formals(scopr::load_ethoscope), body(scopr::load_ethoscope)), environment(scopr::load_ethoscope))
+  spy <- function(metadata, ...) {
+    given <<- list(metadata = metadata, map_arg = list(...)$map_arg)
+    load(metadata, ...)
+  }
+  offset <- recording_zt_offset(fly_dbfile(meta), meta$reference_hour)
+  with_mock(`scopr::load_ethoscope` = spy, {
+    d <- load_raw_fly(meta, c(0, 168), 1, window = data_time_window(win))
+    expect_equal(given$map_arg, TIME_WINDOW_MAP_ARG)
+    # ZT 30-40 h after the alignment (1 day): ZT 54-64 h of the recording
+    expect_equal(given$metadata$fsl_window_min + offset, 54 * 3600)
+    expect_equal(given$metadata$fsl_window_max + offset, 64 * 3600)
+    # the time range of the tab narrows it further
+    load_raw_fly(meta, c(32, 35), 1, window = data_time_window(win))
+    expect_equal(given$metadata$fsl_window_min + offset, 56 * 3600)
+    expect_equal(given$metadata$fsl_window_max + offset, 59 * 3600)
+  })
+  expect_false(any(c("fsl_window_min", "fsl_window_max") %in% names(d)))
+  expect_error(load_raw_fly(meta, c(0, 10), 1, window = data_time_window(win)), "outside the time window of the loaded data \\(ZT 30-40 h\\)")
+})
+
+test_that("Raw tab: the slider follows the time window of the loaded data, and the task gets it", {
+  f <- window_fixture()
+  win <- load_fixture(f, window = time_window(24, 48))$data
+  # as in the app: the window is that of the loaded dataset; the binned data given as sleep_data has not kept it
+  binned <- data.table::copy(win)
+  data.table::setattr(binned, "fsl_time_window", NULL)
+  expect_null(data_time_window(binned))
+  sleep <- reactiveValues(data = NULL, name = "x")
+  loaded <- reactiveValues(data = NULL, name = "x")
+  testServer(rawPlotsServer, args = list(sleep_data = sleep, interactions_data = reactiveValues(data = NULL), loaded_data = loaded), {
+    session$setInputs(time_range = c(0, 168))
+    loaded$data <- win
+    sleep$data <- binned
+    session$flushReact()
+    expect_equal(loaded_window(), time_window(24, 48))
+    expect_match(paste(as.character(output$window_note$html)), "ZT 24-48 h")
+    loaded$data <- NULL
+    session$flushReact()
+    expect_null(loaded_window())
+  })
+  # the app gives the Raw tab the loaded dataset
+  code <- gsub("\\s+", " ", paste(deparse(body(server)), collapse = " "))
+  expect_match(code, 'rawPlotsServer("rawPlots", sleep_data, interactions_data, snapshot_request, session, loaded_data = loaded_data)', fixed = TRUE)
+})
